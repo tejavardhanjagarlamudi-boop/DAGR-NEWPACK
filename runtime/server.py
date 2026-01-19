@@ -7,6 +7,7 @@ import logging
 from runtime.models import DAGExecutionRequest, DAGExecutionResponse, NodeExecutionResult, ExecutionStatus
 from runtime.dag.dag import DAG, Node, Edge
 from runtime.dag.execution_engine import ExecutionEngine
+from runtime.dag.exceptions import DAGValidationError, InvalidStateTransitionError
 
 logger = logging.getLogger(__name__)
 
@@ -17,8 +18,11 @@ async def execute_dag(request: DAGExecutionRequest):
     """
     Execute a DAG and return node-wise results.
     
-    Accepts a DAG definition with nodes and edges, executes it,
-    and returns comprehensive results including node-wise outputs.
+    Flow:
+    1. Create DAG object
+    2. Validate DAG (blocks exist, structure valid) - returns 400 if validation fails
+    3. Execute DAG (if validation succeeds) - returns 500 if execution fails
+    4. Return results with proper status
     """
     start_time = time.time()
     
@@ -36,53 +40,68 @@ async def execute_dag(request: DAGExecutionRequest):
             nodes_dict[node.id] = node
         
         edges = request.edges
-        
-        # Validate edges reference existing nodes
-        node_ids = set(nodes_dict.keys())
-        for edge in edges:
-            if edge.source not in node_ids:
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"Edge source node '{edge.source}' not found in nodes"
-                )
-            if edge.target not in node_ids:
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"Edge target node '{edge.target}' not found in nodes"
-                )
-        
         dag = DAG(nodes=nodes_dict, edges=edges)
         
-        # Validate DAG structure (check for cycles)
+        # Create execution engine
+        engine = ExecutionEngine(dag)
+        
+        # Phase 1: Validate DAG (VALIDATING -> PENDING/FAILED)
         try:
-            execution_order = dag.get_execution_order()
-        except Exception as e:
+            engine.validate_dag()
+        except DAGValidationError as e:
+            # Return 400 for validation errors with structured response
+            error_detail = {
+                "error_type": "validation_error",
+                "message": e.message,
+                "missing_blocks": e.missing_blocks,
+                "validation_errors": e.validation_errors
+            }
+            logger.warning(f"DAG validation failed: {e.message}")
             raise HTTPException(
                 status_code=400,
-                detail=f"Invalid DAG structure: {str(e)}"
+                detail=error_detail
             )
         
-        # Create execution engine and execute
-        engine = ExecutionEngine(dag)
-        results = engine.execute()
+        # Phase 2: Execute DAG (PENDING -> RUNNING -> COMPLETED/FAILED)
+        # Get execution order before execution (for response)
+        try:
+            execution_order = dag.get_execution_order()
+            execution_order_ids = [node.id for node in execution_order]
+        except Exception as e:
+            # This should not happen if validation passed, but handle it
+            logger.error(f"Error getting execution order: {str(e)}", exc_info=True)
+            raise HTTPException(
+                status_code=500,
+                detail=f"Error determining execution order: {str(e)}"
+            )
+        
+        try:
+            results = engine.execute()
+        except InvalidStateTransitionError as e:
+            logger.error(f"Invalid state transition: {str(e)}", exc_info=True)
+            raise HTTPException(
+                status_code=500,
+                detail=f"Execution state error: {str(e)}"
+            )
+        except Exception as e:
+            logger.error(f"Error during DAG execution: {str(e)}", exc_info=True)
+            raise HTTPException(
+                status_code=500,
+                detail=f"Execution error: {str(e)}"
+            )
         
         # Convert results to response format
-        execution_order_ids = [node.id for node in execution_order]
         node_results = {}
-        overall_status = ExecutionStatus.COMPLETED
         
         for node_id, node_result in results.items():
-            node = dag.nodes[node_id]
-            
-            # Determine status
-            status = node_result.get("status", ExecutionStatus.PENDING)
-            if status == ExecutionStatus.FAILED:
-                overall_status = ExecutionStatus.FAILED
-            elif status != ExecutionStatus.COMPLETED:
-                if overall_status == ExecutionStatus.COMPLETED:
-                    overall_status = ExecutionStatus.FAILED
-                else:
-                    overall_status = ExecutionStatus.FAILED
+            # Get status from result (already converted to string by get_results)
+            status_str = node_result.get("status", ExecutionStatus.PENDING.value)
+            # Convert string back to ExecutionStatus enum
+            try:
+                status = ExecutionStatus(status_str)
+            except ValueError:
+                # Fallback to PENDING if status string is invalid
+                status = ExecutionStatus.PENDING
             
             node_exec_result = NodeExecutionResult(
                 node_id=node_id,
@@ -93,8 +112,8 @@ async def execute_dag(request: DAGExecutionRequest):
             )
             node_results[node_id] = node_exec_result
         
-        if overall_status == ExecutionStatus.COMPLETED and any(r.status != ExecutionStatus.COMPLETED for r in node_results.values()):
-            overall_status = ExecutionStatus.FAILED
+        # Use DAG status for overall status
+        overall_status = dag.dag_status or ExecutionStatus.FAILED
         
         total_execution_time = (time.time() - start_time) * 1000  # Convert to ms
         
@@ -110,7 +129,7 @@ async def execute_dag(request: DAGExecutionRequest):
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"Error executing DAG: {str(e)}", exc_info=True)
+        logger.error(f"Unexpected error executing DAG: {str(e)}", exc_info=True)
         raise HTTPException(
             status_code=500,
             detail=f"Internal server error: {str(e)}"

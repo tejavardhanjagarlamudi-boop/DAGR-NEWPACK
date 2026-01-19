@@ -5,6 +5,7 @@ from networkx import DiGraph
 import json
 from template.block_template import BlockTemplate
 from runtime.execution_status import ExecutionStatus
+from runtime.dag.exceptions import InvalidStateTransitionError
 from pydantic import BaseModel
 
 @dataclass
@@ -17,9 +18,35 @@ class Node:
     inputs_model: Optional[BaseModel] = None
     outputs_model: Optional[BaseModel] = None
     block_instance: Optional[BlockTemplate] = None
-    execution_status: Optional[ExecutionStatus] = None
+    execution_status: Optional[ExecutionStatus] = ExecutionStatus.PENDING
     execution_error: Optional[str] = None
     execution_time_ms: Optional[int] = None
+    
+    def _transition_to(self, new_status: ExecutionStatus):
+        """Enforce valid state transitions for node."""
+        current = self.execution_status or ExecutionStatus.PENDING
+        
+        # Define valid transitions
+        valid_transitions = {
+            ExecutionStatus.PENDING: [ExecutionStatus.RUNNING, ExecutionStatus.SKIPPED],
+            ExecutionStatus.RUNNING: [ExecutionStatus.COMPLETED, ExecutionStatus.FAILED],
+            ExecutionStatus.SKIPPED: [],  # Terminal state
+            ExecutionStatus.COMPLETED: [],  # Terminal state
+            ExecutionStatus.FAILED: [],  # Terminal state
+        }
+        
+        if new_status not in valid_transitions.get(current, []):
+            raise InvalidStateTransitionError(
+                current_state=current.value,
+                attempted_transition=new_status.value,
+                message=f"Node {self.id}: Cannot transition from {current.value} to {new_status.value}"
+            )
+        
+        self.execution_status = new_status
+    
+    def can_execute(self) -> bool:
+        """Check if node is ready to execute (must be in PENDING state)."""
+        return self.execution_status == ExecutionStatus.PENDING
     
     def execute(self) -> Optional[BaseModel]:
         """Execute the node by getting the block, validating inputs, executing, and validating outputs."""
@@ -35,10 +62,19 @@ class Node:
                 sys.path.insert(0, runtime_dir)
             from runtime.library import Library
         
+        # Enforce state machine: must be PENDING to execute
+        if not self.can_execute():
+            raise InvalidStateTransitionError(
+                current_state=(self.execution_status or ExecutionStatus.PENDING).value,
+                attempted_transition=ExecutionStatus.RUNNING.value,
+                message=f"Node {self.id} cannot execute: not in PENDING state"
+            )
+        
         try:
-            self.execution_status = ExecutionStatus.RUNNING
+            # Transition to RUNNING
+            self._transition_to(ExecutionStatus.RUNNING)
             
-            # Get block instance from Library
+            # Get block instance from Library (should already be validated, but keep for safety)
             library = Library()
             block = library.get_block_by_id(self.blockId)
             
@@ -79,11 +115,13 @@ class Node:
                 else:
                     self.outputs_model = result
             
-            self.execution_status = ExecutionStatus.COMPLETED
+            # Transition to COMPLETED
+            self._transition_to(ExecutionStatus.COMPLETED)
             return self.outputs_model
             
         except Exception as e:
-            self.execution_status = ExecutionStatus.FAILED
+            # Transition to FAILED
+            self._transition_to(ExecutionStatus.FAILED)
             self.execution_error = str(e)
             raise
 
@@ -96,7 +134,62 @@ class Edge:
 class DAG:
     nodes: Dict[str, Node] = field(default_factory=dict)
     edges: List[Edge] = field(default_factory=list)
+    dag_status: Optional[ExecutionStatus] = None
+    validation_errors: List[str] = field(default_factory=list)
 
+
+    def _transition_to(self, new_status: ExecutionStatus):
+        """Enforce valid state transitions for DAG."""
+        current = self.dag_status
+        
+        # Define valid transitions
+        valid_transitions = {
+            None: [ExecutionStatus.VALIDATING],  # Initial state
+            ExecutionStatus.VALIDATING: [ExecutionStatus.PENDING, ExecutionStatus.FAILED],
+            ExecutionStatus.PENDING: [ExecutionStatus.RUNNING],
+            ExecutionStatus.RUNNING: [ExecutionStatus.COMPLETED, ExecutionStatus.FAILED],
+            ExecutionStatus.COMPLETED: [],  # Terminal state
+            ExecutionStatus.FAILED: [],  # Terminal state
+        }
+        
+        if current is None:
+            # Allow transition from None to VALIDATING
+            if new_status == ExecutionStatus.VALIDATING:
+                self.dag_status = new_status
+                return
+        elif new_status not in valid_transitions.get(current, []):
+            raise InvalidStateTransitionError(
+                current_state=current.value if current else "None",
+                attempted_transition=new_status.value,
+                message=f"DAG: Cannot transition from {current.value if current else 'None'} to {new_status.value}"
+            )
+        
+        self.dag_status = new_status
+    
+    def validate(self):
+        """Mark DAG as validating (called before validation starts)."""
+        self._transition_to(ExecutionStatus.VALIDATING)
+    
+    def queue_for_execution(self):
+        """Mark DAG as pending (queued for execution after successful validation)."""
+        self._transition_to(ExecutionStatus.PENDING)
+        # Set all nodes to PENDING state
+        for node in self.nodes.values():
+            node.execution_status = ExecutionStatus.PENDING
+    
+    def start_execution(self):
+        """Mark DAG as running (execution started from queue)."""
+        self._transition_to(ExecutionStatus.RUNNING)
+    
+    def mark_completed(self):
+        """Mark DAG as completed (all nodes executed successfully)."""
+        self._transition_to(ExecutionStatus.COMPLETED)
+    
+    def mark_failed(self, error: str = None):
+        """Mark DAG as failed."""
+        self._transition_to(ExecutionStatus.FAILED)
+        if error:
+            self.validation_errors.append(error)
 
     def execute(self):
         for node in self.nodes.values():

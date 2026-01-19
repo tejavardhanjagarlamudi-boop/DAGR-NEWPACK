@@ -28,8 +28,8 @@ def test_single_node_execution(client, sample_dag_single_node):
     assert "results" in data
     assert "total_execution_time_ms" in data
     
-    # Verify execution status
-    assert data["status"] in ["SUCCESS", "PARTIAL_SUCCESS", "FAILED"]
+    # Verify execution status (should be COMPLETED or FAILED)
+    assert data["status"] in ["COMPLETED", "FAILED"]
     
     # Verify execution order
     assert len(data["execution_order"]) == 1
@@ -42,7 +42,7 @@ def test_single_node_execution(client, sample_dag_single_node):
     assert node_result["status"] in ["COMPLETED", "FAILED", "PENDING"]
     
     # If successful, verify outputs
-    if node_result["status"] == "completed":
+    if node_result["status"] == "COMPLETED":
         assert node_result["outputs"] is not None
         assert "result" in node_result["outputs"]
         assert node_result["error"] is None
@@ -131,7 +131,12 @@ def test_invalid_dag_missing_node(client):
     
     response = client.post("/execute", json=invalid_dag)
     assert response.status_code == status.HTTP_400_BAD_REQUEST
-    assert "not found" in response.json()["detail"].lower()
+    detail = response.json()["detail"]
+    # Handle both string and dict error responses
+    if isinstance(detail, dict):
+        assert "validation_error" in detail.get("error_type", "") or "not found" in str(detail).lower()
+    else:
+        assert "not found" in detail.lower()
 
 
 def test_invalid_dag_missing_block(client):
@@ -150,10 +155,16 @@ def test_invalid_dag_missing_block(client):
     }
     
     response = client.post("/execute", json=invalid_dag)
-    # Should either fail with 400 or 500 depending on when the error is caught
-    assert response.status_code in [status.HTTP_400_BAD_REQUEST, status.HTTP_500_INTERNAL_SERVER_ERROR]
-    # The error should mention the missing block
-    assert "NonExistentBlock" in response.json()["detail"] or "not found" in response.json()["detail"].lower()
+    # Should fail with 400 (validation error) since validation happens before execution
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    detail = response.json()["detail"]
+    # Handle structured error response
+    if isinstance(detail, dict):
+        assert detail.get("error_type") == "validation_error"
+        assert "NonExistentBlock" in str(detail.get("missing_blocks", [])) or "NonExistentBlock" in detail.get("message", "")
+    else:
+        # Fallback for string error
+        assert "NonExistentBlock" in detail or "not found" in detail.lower()
 
 
 def test_dag_with_cycle(client):
@@ -182,9 +193,14 @@ def test_dag_with_cycle(client):
     }
     
     response = client.post("/execute", json=cyclic_dag)
-    # Should fail with 400 due to invalid DAG structure
+    # Should fail with 400 due to invalid DAG structure (validation error)
     assert response.status_code == status.HTTP_400_BAD_REQUEST
-    assert "invalid" in response.json()["detail"].lower() or "cycle" in response.json()["detail"].lower()
+    detail = response.json()["detail"]
+    # Handle both string and dict error responses
+    if isinstance(detail, dict):
+        assert "cycle" in str(detail).lower() or "invalid" in str(detail).lower()
+    else:
+        assert "invalid" in detail.lower() or "cycle" in detail.lower()
 
 
 def test_empty_dag(client):
