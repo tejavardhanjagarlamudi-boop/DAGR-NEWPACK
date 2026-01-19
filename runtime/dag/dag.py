@@ -185,7 +185,7 @@ class DAG:
         """Mark DAG as completed (all nodes executed successfully)."""
         self._transition_to(ExecutionStatus.COMPLETED)
     
-    def mark_failed(self, error: str = None):
+    def mark_failed(self, error: Optional[str] = None):
         """Mark DAG as failed."""
         self._transition_to(ExecutionStatus.FAILED)
         if error:

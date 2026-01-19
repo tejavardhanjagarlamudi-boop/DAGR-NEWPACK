@@ -257,3 +257,138 @@ def test_execution_timing(client, sample_dag_linear):
         if "execution_time_ms" in node_result and node_result["execution_time_ms"] is not None:
             assert node_result["execution_time_ms"] >= 0
 
+
+def test_list_packs(client):
+    """Test listing all installed packs."""
+    response = client.get("/packs")
+    assert response.status_code == status.HTTP_200_OK
+    data = response.json()
+    
+    # Verify response is a list
+    assert isinstance(data, list)
+    
+    # Verify each pack has a name
+    for pack in data:
+        assert "name" in pack
+        assert isinstance(pack["name"], str)
+    
+    # Verify expected packs are present
+    pack_names = [pack["name"] for pack in data]
+    assert "sample" in pack_names
+    assert "risk" in pack_names
+
+
+def test_list_blocks_in_pack(client):
+    """Test listing blocks in a specific pack."""
+    response = client.get("/packs/sample/blocks")
+    assert response.status_code == status.HTTP_200_OK
+    data = response.json()
+    
+    # Verify response is a list
+    assert isinstance(data, list)
+    
+    # Verify each block has required fields
+    for block in data:
+        assert "id" in block
+        assert "name" in block
+        assert "description" in block
+        assert isinstance(block["id"], str)
+        assert isinstance(block["name"], str)
+        assert isinstance(block["description"], str)
+    
+    # Verify sample pack has blocks
+    block_ids = [block["id"] for block in data]
+    assert len(block_ids) > 0
+    # Should have Block01-Block10
+    assert "Block01" in block_ids
+
+
+def test_list_blocks_in_nonexistent_pack(client):
+    """Test listing blocks in a non-existent pack."""
+    response = client.get("/packs/nonexistent/blocks")
+    assert response.status_code == status.HTTP_404_NOT_FOUND
+    detail = response.json()["detail"]
+    assert "not found" in detail.lower() or "nonexistent" in detail.lower()
+
+
+def test_list_predefined_dags(client):
+    """Test listing all predefined DAGs."""
+    response = client.get("/dags")
+    assert response.status_code == status.HTTP_200_OK
+    data = response.json()
+    
+    # Verify response is a list
+    assert isinstance(data, list)
+    
+    # Verify each DAG has required fields
+    for dag in data:
+        assert "dag_id" in dag
+        assert "node_count" in dag
+        assert "edge_count" in dag
+        assert isinstance(dag["dag_id"], str)
+        assert isinstance(dag["node_count"], int)
+        assert isinstance(dag["edge_count"], int)
+        assert dag["node_count"] >= 0
+        assert dag["edge_count"] >= 0
+    
+    # Verify expected DAGs are present
+    dag_ids = [dag["dag_id"] for dag in data]
+    assert "sample_analysis" in dag_ids
+    assert "simple_sample" in dag_ids
+
+
+def test_execute_predefined_dag(client):
+    """Test executing a predefined DAG."""
+    response = client.post("/dags/simple_sample/execute")
+    assert response.status_code == status.HTTP_200_OK
+    data = response.json()
+    
+    # Verify response structure matches DAGExecutionResponse
+    assert "status" in data
+    assert "execution_order" in data
+    assert "results" in data
+    assert "total_execution_time_ms" in data
+    
+    # Verify execution status
+    assert data["status"] in ["COMPLETED", "FAILED"]
+    
+    # Verify execution order
+    assert len(data["execution_order"]) == 1
+    assert data["execution_order"][0] == "simple_sample_node"
+    
+    # Verify results
+    assert "simple_sample_node" in data["results"]
+    node_result = data["results"]["simple_sample_node"]
+    assert node_result["node_id"] == "simple_sample_node"
+    assert node_result["status"] in ["COMPLETED", "FAILED", "PENDING"]
+
+
+def test_execute_predefined_dag_complex(client):
+    """Test executing a more complex predefined DAG."""
+    response = client.post("/dags/sample_analysis/execute")
+    assert response.status_code == status.HTTP_200_OK
+    data = response.json()
+    
+    # Verify response structure
+    assert "status" in data
+    assert "execution_order" in data
+    assert "results" in data
+    
+    # Verify execution order (should be sample_node_1 -> sample_node_2)
+    assert len(data["execution_order"]) == 2
+    assert data["execution_order"][0] == "sample_node_1"
+    assert data["execution_order"][1] == "sample_node_2"
+    
+    # Verify all nodes are in results
+    assert len(data["results"]) == 2
+    assert "sample_node_1" in data["results"]
+    assert "sample_node_2" in data["results"]
+
+
+def test_execute_nonexistent_predefined_dag(client):
+    """Test executing a non-existent predefined DAG."""
+    response = client.post("/dags/nonexistent_dag/execute")
+    assert response.status_code == status.HTTP_404_NOT_FOUND
+    detail = response.json()["detail"]
+    assert "not found" in detail.lower() or "nonexistent_dag" in detail.lower()
+

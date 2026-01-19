@@ -30,3 +30,16 @@ class DAGExecutionResponse(BaseModel):
     results: Dict[str, NodeExecutionResult]
     total_execution_time_ms: Optional[int] = None
 
+class PackInfo(BaseModel):
+    name: str
+
+class BlockInfo(BaseModel):
+    id: str
+    name: str
+    description: str
+
+class PredefinedDAGInfo(BaseModel):
+    dag_id: str
+    node_count: int
+    edge_count: int
+
