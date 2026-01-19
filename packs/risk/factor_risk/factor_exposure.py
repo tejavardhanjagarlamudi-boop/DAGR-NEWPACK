@@ -1,53 +1,143 @@
 from template.block_template import BlockTemplate
-from typing import Type
+from typing import Type, List, Dict, Any
 from pydantic import BaseModel
 import numpy as np
 
 
 class FactorExposureBlock(BlockTemplate):
-    """Calculates factor exposures."""
+    """
+    Calculates portfolio factor exposures from uploaded betas/factor loadings and positions.
+    
+    Factor exposure analysis decomposes portfolio risk and return into systematic factor components.
+    This block calculates how much exposure the portfolio has to various risk factors (e.g., market,
+    size, value, momentum, sector, region factors).
+    
+    Factor Exposure Calculation:
+    1. Factor Loading: β_i,j = exposure of asset i to factor j (from uploaded data)
+       Represents sensitivity of asset i to movements in factor j
+    
+    2. Portfolio Factor Exposure: E_j = Σ(w_i × β_i,j)
+       Weighted sum of individual asset factor loadings
+       where w_i = weight of asset i in portfolio
+       Measures total portfolio exposure to factor j
+    
+    3. Factor Exposure Matrix: E = [E_1, E_2, ..., E_k] for k factors
+       Vector of portfolio exposures to all factors
+    
+    4. Exposure Contribution: E_i,j = w_i × β_i,j
+       Contribution of asset i to portfolio's exposure to factor j
+       Useful for identifying which assets drive factor exposures
+    
+    Use Cases:
+    - Risk decomposition: Understand sources of portfolio risk
+    - Factor tilts: Identify intentional or unintentional factor bets
+    - Risk budgeting: Allocate risk across factors
+    - Performance attribution: Explain returns through factor exposures
+    """
     
     def execute(self, inputs: BaseModel, *args, **kwargs) -> BaseModel:
-        # Implementation:
-        # - Factor Loading: β_i,j = exposure of asset i to factor j
-        # - Portfolio Factor Exposure: E_j = Σ(w_i × β_i,j)
+        """
+        Execute factor exposure calculation.
+        
+        Processing steps:
+        1. Load positions and factor loadings
+        2. Calculate portfolio weights from position values
+        3. For each factor:
+           a. Extract factor loadings for all assets
+           b. Calculate portfolio exposure: E_j = Σ(w_i × β_i,j)
+           c. Calculate exposure contributions by asset
+        4. Build factor exposure matrix
+        5. Return exposures and contributions
+        """
         output_class = self.get_block_outputs()
         
         positions = inputs.positions if hasattr(inputs, 'positions') else []
         factor_loadings = inputs.factor_loadings if hasattr(inputs, 'factor_loadings') else {}
         
         # Calculate portfolio weights
-        total_value = sum(p.get('value', 0) for p in positions) if positions else 1.0
-        weights = [p.get('value', 0) / total_value if total_value > 0 else 0.0 for p in positions]
+        total_value = sum(p.get('value', p.get('base_currency_value', 0)) for p in positions) if positions else 1.0
+        weights = []
+        asset_symbols = []
+        
+        for position in positions:
+            asset_value = position.get('value', position.get('base_currency_value', 0))
+            weight = asset_value / total_value if total_value > 0 else 0.0
+            weights.append(weight)
+            asset_symbols.append(position.get('symbol', position.get('asset_id', '')))
         
         # Calculate factor exposures
-        factor_exposures = {}
+        factor_exposure_matrix = {}
+        exposure_contributions = {}
+        
         if factor_loadings and len(weights) > 0:
-            for factor_name, loadings in factor_loadings.items():
-                if isinstance(loadings, list) and len(loadings) == len(weights):
-                    exposure = sum(w * l for w, l in zip(weights, loadings))
-                    factor_exposures[factor_name] = float(exposure)
+            # Get all factor names
+            all_factors = set()
+            for symbol, loadings in factor_loadings.items():
+                if isinstance(loadings, dict):
+                    all_factors.update(loadings.keys())
+            
+            # Calculate portfolio exposure for each factor
+            for factor_name in all_factors:
+                portfolio_exposure = 0.0
+                contributions = []
+                
+                for i, symbol in enumerate(asset_symbols):
+                    weight = weights[i] if i < len(weights) else 0.0
+                    
+                    # Get factor loading for this asset
+                    asset_loadings = factor_loadings.get(symbol, {})
+                    if isinstance(asset_loadings, dict):
+                        loading = asset_loadings.get(factor_name, 0.0)
+                    elif isinstance(asset_loadings, list):
+                        # Assume factor_loadings is a list indexed by factor position
+                        factor_index = list(all_factors).index(factor_name) if factor_name in all_factors else -1
+                        loading = asset_loadings[factor_index] if 0 <= factor_index < len(asset_loadings) else 0.0
+                    else:
+                        loading = 0.0
+                    
+                    # Contribution: E_i,j = w_i × β_i,j
+                    contribution = weight * loading
+                    portfolio_exposure += contribution
+                    
+                    contributions.append({
+                        "asset": symbol,
+                        "weight": float(weight),
+                        "loading": float(loading),
+                        "contribution": float(contribution)
+                    })
+                
+                factor_exposure_matrix[factor_name] = float(portfolio_exposure)
+                exposure_contributions[factor_name] = contributions
         
         return output_class(
-            factor_exposure_matrix=factor_exposures,
-            portfolio_weights=weights
+            factor_exposure_matrix=factor_exposure_matrix,
+            portfolio_weights=weights,
+            exposure_contributions=exposure_contributions
         )
     
     def get_block_name(self) -> str:
         return "FactorExposureBlock"
     
     def get_block_description(self) -> str:
-        return "Calculates portfolio factor exposures from uploaded betas/factor loadings and positions"
+        return (
+            "Calculates portfolio factor exposures from uploaded betas/factor loadings and positions. "
+            "Factor loading β_i,j represents exposure of asset i to factor j. Portfolio factor exposure "
+            "is calculated as E_j = Σ(w_i × β_i,j) where w_i is weight of asset i. Builds factor exposure "
+            "matrix E = [E_1, E_2, ..., E_k] for k factors. Calculates exposure contributions E_i,j = w_i × β_i,j "
+            "to identify which assets drive factor exposures. Supports risk decomposition, factor tilt analysis, "
+            "risk budgeting, and performance attribution. Factor exposures help understand sources of portfolio "
+            "risk and return beyond individual asset selection."
+        )
     
     def get_block_inputs(self) -> Type[BaseModel]:
         class FactorExposureInputs(BaseModel):
-            factor_loadings: dict  # {factor_name: [loading1, loading2, ...]}
-            positions: list
+            factor_loadings: Dict[str, Any]  # {symbol: {factor_name: loading} or {symbol: [loading1, loading2, ...]}
+            positions: List[Dict[str, Any]]
         return FactorExposureInputs
     
     def get_block_outputs(self) -> Type[BaseModel]:
         class FactorExposureOutputs(BaseModel):
-            factor_exposure_matrix: dict
-            portfolio_weights: list
+            factor_exposure_matrix: Dict[str, float]
+            portfolio_weights: List[float]
+            exposure_contributions: Dict[str, List[Dict[str, Any]]]
         return FactorExposureOutputs
-

@@ -1,51 +1,124 @@
 from template.block_template import BlockTemplate
-from typing import Type
+from typing import Type, List, Dict, Any
 from pydantic import BaseModel
 import numpy as np
 
 
 class TrackingErrorBlock(BlockTemplate):
-    """Calculates ex-ante tracking error."""
+    """
+    Calculates ex-ante tracking error with factor vs idiosyncratic risk breakdown.
+    
+    Tracking error measures the standard deviation of the difference between portfolio and benchmark returns.
+    It quantifies how closely a portfolio tracks its benchmark. Ex-ante tracking error is forward-looking,
+    calculated from factor exposures and covariance structure rather than historical returns.
+    
+    Tracking Error Calculation:
+    1. Active Factor Exposures: E_active = E_portfolio - E_benchmark
+       Difference in factor exposures between portfolio and benchmark
+    
+    2. Factor Risk: σ_factor² = E_active^T × Σ_factor × E_active
+       where Σ_factor = factor covariance matrix
+       Measures risk from factor exposures
+    
+    3. Idiosyncratic Risk: σ_idio² = Σ(w_i² × σ_idio_i²)
+       where σ_idio_i² = idiosyncratic variance of asset i
+       Measures asset-specific risk (non-factor risk)
+    
+    4. Total Tracking Error: TE = √(σ_factor² + σ_idio²)
+       Combines factor and idiosyncratic risk
+    
+    5. Factor vs Idiosyncratic Breakdown:
+       %_factor = (σ_factor² / TE²) × 100
+       %_idio = (σ_idio² / TE²) × 100
+    
+    Interpretation:
+    - Lower tracking error: Portfolio closely tracks benchmark
+    - Higher tracking error: Portfolio deviates significantly from benchmark
+    - Factor risk: Systematic risk from factor exposures
+    - Idiosyncratic risk: Asset-specific risk (diversifiable)
+    """
     
     def execute(self, inputs: BaseModel, *args, **kwargs) -> BaseModel:
-        # Implementation:
-        # - Active Factor Exposures: E_active = E_portfolio - E_benchmark
-        # - Factor Risk: σ_factor² = E_active^T × Σ_factor × E_active
-        # - Idiosyncratic Risk: σ_idio² = Σ(w_i² × σ_idio_i²)
-        # - Total Tracking Error: TE = √(σ_factor² + σ_idio²)
+        """
+        Execute ex-ante tracking error calculation.
+        
+        Processing steps:
+        1. Load portfolio and benchmark factor exposures
+        2. Calculate active factor exposures
+        3. Calculate factor risk using covariance matrix
+        4. Calculate idiosyncratic risk from asset weights
+        5. Calculate total tracking error
+        6. Calculate percentage breakdown
+        7. Return tracking error and risk decomposition
+        """
         output_class = self.get_block_outputs()
         
         factor_exposures_portfolio = inputs.factor_exposures_portfolio if hasattr(inputs, 'factor_exposures_portfolio') else {}
         factor_exposures_benchmark = inputs.factor_exposures_benchmark if hasattr(inputs, 'factor_exposures_benchmark') else {}
         factor_covariance = inputs.factor_covariance_matrix if hasattr(inputs, 'factor_covariance_matrix') else {}
-        idiosyncratic_var = inputs.idiosyncratic_variance if hasattr(inputs, 'idiosyncratic_variance') else {}
+        idiosyncratic_variance = inputs.idiosyncratic_variance if hasattr(inputs, 'idiosyncratic_variance') else {}
         weights = inputs.weights if hasattr(inputs, 'weights') else []
         
-        # Calculate active exposures
+        # Calculate active factor exposures
+        # E_active = E_portfolio - E_benchmark
         active_exposures = {}
-        for factor in factor_exposures_portfolio:
+        all_factors = set(factor_exposures_portfolio.keys()) | set(factor_exposures_benchmark.keys())
+        
+        for factor in all_factors:
             port_exp = factor_exposures_portfolio.get(factor, 0.0)
             bench_exp = factor_exposures_benchmark.get(factor, 0.0)
             active_exposures[factor] = port_exp - bench_exp
         
-        # Calculate factor risk (simplified)
+        # Calculate factor risk
+        # σ_factor² = E_active^T × Σ_factor × E_active
         factor_risk_squared = 0.0
+        
         if factor_covariance and active_exposures:
-            # Simplified calculation - would need proper matrix multiplication in full implementation
-            for factor, exposure in active_exposures.items():
-                factor_var = factor_covariance.get(factor, {}).get(factor, 0.0)
-                factor_risk_squared += exposure ** 2 * factor_var
+            # Convert to numpy for matrix operations
+            factor_list = sorted(all_factors)
+            active_vector = np.array([active_exposures.get(f, 0.0) for f in factor_list])
+            
+            # Build covariance matrix
+            if isinstance(factor_covariance, dict):
+                # Assume factor_covariance is {factor1: {factor1: var, factor2: cov, ...}, ...}
+                cov_matrix = np.zeros((len(factor_list), len(factor_list)))
+                for i, f1 in enumerate(factor_list):
+                    for j, f2 in enumerate(factor_list):
+                        if f1 in factor_covariance:
+                            if isinstance(factor_covariance[f1], dict):
+                                cov_matrix[i, j] = factor_covariance[f1].get(f2, 0.0)
+                            else:
+                                cov_matrix[i, j] = factor_covariance[f1] if i == j else 0.0
+                
+                # Calculate factor risk: E_active^T × Σ × E_active
+                factor_risk_squared = float(np.dot(active_vector, np.dot(cov_matrix, active_vector)))
+            else:
+                # Simplified calculation if covariance structure is different
+                for factor, exposure in active_exposures.items():
+                    factor_var = factor_covariance.get(factor, {}).get(factor, 0.0) if isinstance(factor_covariance, dict) else 0.0
+                    factor_risk_squared += exposure ** 2 * factor_var
         
         # Calculate idiosyncratic risk
+        # σ_idio² = Σ(w_i² × σ_idio_i²)
         idio_risk_squared = 0.0
-        if weights and idiosyncratic_var:
-            for i, w in enumerate(weights):
-                idio_var_i = idiosyncratic_var.get(i, 0.0) if isinstance(idiosyncratic_var, dict) else 0.0
-                idio_risk_squared += w ** 2 * idio_var_i
+        
+        if weights and idiosyncratic_variance:
+            for i, weight in enumerate(weights):
+                if isinstance(idiosyncratic_variance, dict):
+                    idio_var_i = idiosyncratic_variance.get(i, idiosyncratic_variance.get(str(i), 0.0))
+                elif isinstance(idiosyncratic_variance, list):
+                    idio_var_i = idiosyncratic_variance[i] if i < len(idiosyncratic_variance) else 0.0
+                else:
+                    idio_var_i = 0.0
+                
+                idio_risk_squared += weight ** 2 * idio_var_i
         
         # Total tracking error
+        # TE = √(σ_factor² + σ_idio²)
         total_te_squared = factor_risk_squared + idio_risk_squared
         tracking_error = np.sqrt(total_te_squared) if total_te_squared > 0 else 0.0
+        factor_risk = np.sqrt(factor_risk_squared) if factor_risk_squared > 0 else 0.0
+        idiosyncratic_risk = np.sqrt(idio_risk_squared) if idio_risk_squared > 0 else 0.0
         
         # Breakdown percentages
         factor_pct = (factor_risk_squared / total_te_squared * 100) if total_te_squared > 0 else 0.0
@@ -53,25 +126,36 @@ class TrackingErrorBlock(BlockTemplate):
         
         return output_class(
             tracking_error=float(tracking_error),
-            factor_risk=float(np.sqrt(factor_risk_squared)),
-            idiosyncratic_risk=float(np.sqrt(idio_risk_squared)),
+            factor_risk=float(factor_risk),
+            idiosyncratic_risk=float(idiosyncratic_risk),
             factor_percentage=float(factor_pct),
-            idiosyncratic_percentage=float(idio_pct)
+            idiosyncratic_percentage=float(idio_pct),
+            active_exposures=active_exposures
         )
     
     def get_block_name(self) -> str:
         return "TrackingErrorBlock"
     
     def get_block_description(self) -> str:
-        return "Calculates ex-ante tracking error with factor vs idiosyncratic risk breakdown"
+        return (
+            "Calculates ex-ante tracking error with factor vs idiosyncratic risk breakdown. "
+            "Computes active factor exposures as E_active = E_portfolio - E_benchmark. "
+            "Calculates factor risk as σ_factor² = E_active^T × Σ_factor × E_active where Σ_factor is "
+            "factor covariance matrix. Calculates idiosyncratic risk as σ_idio² = Σ(w_i² × σ_idio_i²). "
+            "Total tracking error is TE = √(σ_factor² + σ_idio²). Provides percentage breakdown showing "
+            "contribution of factor risk vs idiosyncratic risk. Lower tracking error indicates portfolio "
+            "closely tracks benchmark. Factor risk represents systematic risk from factor exposures, while "
+            "idiosyncratic risk represents asset-specific diversifiable risk. Forward-looking measure based "
+            "on current exposures rather than historical returns."
+        )
     
     def get_block_inputs(self) -> Type[BaseModel]:
         class TrackingErrorInputs(BaseModel):
-            factor_exposures_portfolio: dict
-            factor_exposures_benchmark: dict = {}
-            factor_covariance_matrix: dict = {}
-            idiosyncratic_variance: dict = {}
-            weights: list = []
+            factor_exposures_portfolio: Dict[str, float]
+            factor_exposures_benchmark: Dict[str, float] = {}
+            factor_covariance_matrix: Dict[str, Any] = {}
+            idiosyncratic_variance: Dict[str, float] = {}
+            weights: List[float] = []
         return TrackingErrorInputs
     
     def get_block_outputs(self) -> Type[BaseModel]:
@@ -81,5 +165,5 @@ class TrackingErrorBlock(BlockTemplate):
             idiosyncratic_risk: float
             factor_percentage: float
             idiosyncratic_percentage: float
+            active_exposures: Dict[str, float]
         return TrackingErrorOutputs
-
