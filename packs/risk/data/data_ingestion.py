@@ -21,7 +21,15 @@ class DataIngestionOutputs(BaseModel):
     transactions: List[Dict[str, Any]]
     benchmarks: List[Dict[str, Any]]
 
-class DataIngestionBlock(BlockTemplate[DataIngestionInputs, DataIngestionOutputs]):
+class DataIngestionConfig(BaseModel):
+    enable_file_ingestion: bool = True
+    enable_api_ingestion: bool = True
+    enable_direct_data: bool = True
+    csv_encoding: str = "utf-8"
+    api_timeout_seconds: int = 30
+    max_file_size_mb: int = 100
+
+class DataIngestionBlock(BlockTemplate[DataIngestionInputs, DataIngestionOutputs, DataIngestionConfig]):
     """
     Ingests prices, FX rates, positions, transactions, and benchmarks from various data sources.
     
@@ -42,6 +50,12 @@ class DataIngestionBlock(BlockTemplate[DataIngestionInputs, DataIngestionOutputs
     - Benchmarks: Benchmark total return series with date, benchmark_id, and total_return
     """
     
+    def __init__(self):
+        super().__init__()
+    
+    def get_block_config(self) -> Type[DataIngestionConfig]:
+        return DataIngestionConfig
+    
     def execute(self, *args, **kwargs) -> DataIngestionOutputs:
         """
         Execute data ingestion from configured sources.
@@ -55,6 +69,7 @@ class DataIngestionBlock(BlockTemplate[DataIngestionInputs, DataIngestionOutputs
         6. Return consolidated data sets
         """
         inputs = self._extract_inputs(*args, **kwargs)
+        config = self.get_config()
         
         # Initialize output data structures
         prices: List[Dict[Any, Any]] = []
@@ -64,11 +79,11 @@ class DataIngestionBlock(BlockTemplate[DataIngestionInputs, DataIngestionOutputs
         benchmarks: List[Dict[Any, Any]] = []
         
         # Process file paths
-        if hasattr(inputs, 'file_paths') and inputs.file_paths:
+        if config.enable_file_ingestion and inputs.file_paths:
             for file_path in inputs.file_paths:
                 try:
                     if file_path.endswith('.csv'):
-                        df = pd.read_csv(file_path)
+                        df = pd.read_csv(file_path, encoding=config.csv_encoding)
                         # Determine data type from file name or content
                         if 'price' in file_path.lower() or 'prices' in file_path.lower():
                             prices.extend(df.to_dict('records'))
@@ -89,7 +104,7 @@ class DataIngestionBlock(BlockTemplate[DataIngestionInputs, DataIngestionOutputs
                     continue
         
         # Process API endpoints
-        if hasattr(inputs, 'api_endpoints') and inputs.api_endpoints:
+        if config.enable_api_ingestion and inputs.api_endpoints:
             for endpoint in inputs.api_endpoints:
                 try:
                     # Placeholder for API calls - in production would use requests/httpx
@@ -101,35 +116,36 @@ class DataIngestionBlock(BlockTemplate[DataIngestionInputs, DataIngestionOutputs
                     continue
         
         # Merge with directly provided data
-        if hasattr(inputs, 'prices') and inputs.prices:
-            if isinstance(inputs.prices, list):
-                prices.extend(inputs.prices)
-            else:
-                prices.append(inputs.prices)
-        
-        if hasattr(inputs, 'fx_rates') and inputs.fx_rates:
-            if isinstance(inputs.fx_rates, list):
-                fx_rates.extend(inputs.fx_rates)
-            else:
-                fx_rates.append(inputs.fx_rates)
-        
-        if hasattr(inputs, 'positions') and inputs.positions:
-            if isinstance(inputs.positions, list):
-                positions.extend(inputs.positions)
-            else:
-                positions.append(inputs.positions)
-        
-        if hasattr(inputs, 'transactions') and inputs.transactions:
-            if isinstance(inputs.transactions, list):
-                transactions.extend(inputs.transactions)
-            else:
-                transactions.append(inputs.transactions)
-        
-        if hasattr(inputs, 'benchmarks') and inputs.benchmarks:
-            if isinstance(inputs.benchmarks, list):
-                benchmarks.extend(inputs.benchmarks)
-            else:
-                benchmarks.append(inputs.benchmarks)
+        if config.enable_direct_data:
+            if inputs.prices:
+                if isinstance(inputs.prices, list):
+                    prices.extend(inputs.prices)
+                else:
+                    prices.append(inputs.prices)
+            
+            if inputs.fx_rates:
+                if isinstance(inputs.fx_rates, list):
+                    fx_rates.extend(inputs.fx_rates)
+                else:
+                    fx_rates.append(inputs.fx_rates)
+            
+            if inputs.positions:
+                if isinstance(inputs.positions, list):
+                    positions.extend(inputs.positions)
+                else:
+                    positions.append(inputs.positions)
+            
+            if inputs.transactions:
+                if isinstance(inputs.transactions, list):
+                    transactions.extend(inputs.transactions)
+                else:
+                    transactions.append(inputs.transactions)
+            
+            if inputs.benchmarks:
+                if isinstance(inputs.benchmarks, list):
+                    benchmarks.extend(inputs.benchmarks)
+                else:
+                    benchmarks.append(inputs.benchmarks)
         
         # Convert dict keys to strings to ensure type compatibility at output boundary
         def convert_dict_keys(data: List[Dict[Any, Any]]) -> List[Dict[str, Any]]:

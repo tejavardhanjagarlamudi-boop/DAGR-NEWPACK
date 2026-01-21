@@ -4,8 +4,25 @@ from pydantic import BaseModel
 import numpy as np
 import pandas as pd
 
+class VolatilityInputs(BaseModel):
+    returns_series: List[float]
 
-class VolatilityBlock(BlockTemplate):
+class VolatilityOutputs(BaseModel):
+    realized_volatility: float
+    realized_volatility_annual: float
+    rolling_volatility: List[float]
+    windowed_stats: dict
+
+class VolatilityConfig(BaseModel):
+    enable_realized_volatility: bool = True
+    enable_rolling_volatility: bool = True
+    enable_annualization: bool = True
+    window_size: int = 252
+    calendar: str = "trading"  # "trading" or "calendar"
+    trading_days_per_year: int = 252
+    calendar_days_per_year: float = 365.25
+
+class VolatilityBlock(BlockTemplate[VolatilityInputs, VolatilityOutputs, VolatilityConfig]):
     """
     Calculates realized and rolling volatility from returns series with annualization.
     
@@ -35,7 +52,13 @@ class VolatilityBlock(BlockTemplate):
     - Custom calendars: Supports user-defined trading calendars
     """
     
-    def execute(self, inputs: BaseModel, *args, **kwargs) -> BaseModel:
+    def __init__(self):
+        super().__init__()
+    
+    def get_block_config(self) -> Type[VolatilityConfig]:
+        return VolatilityConfig
+    
+    def execute(self, *args, **kwargs) -> VolatilityOutputs:
         """
         Execute volatility calculation with realized and rolling methods.
         
@@ -48,14 +71,15 @@ class VolatilityBlock(BlockTemplate):
         6. Calculate windowed statistics
         7. Return volatility time-series and statistics
         """
-        output_class = self.get_block_outputs()
+        inputs = self._extract_inputs(*args, **kwargs)
+        config = self.get_config()
         
-        returns_series = inputs.returns_series if hasattr(inputs, 'returns_series') and inputs.returns_series else []
-        window_size = inputs.window_size if hasattr(inputs, 'window_size') else 252
-        calendar = inputs.calendar if hasattr(inputs, 'calendar') else "trading"
+        returns_series = inputs.returns_series
+        window_size = config.window_size
+        calendar = config.calendar
         
         if not returns_series:
-            return output_class(
+            return VolatilityOutputs(
                 realized_volatility=0.0,
                 realized_volatility_annual=0.0,
                 rolling_volatility=[],
@@ -68,25 +92,28 @@ class VolatilityBlock(BlockTemplate):
         mean_return = np.mean(returns_array)
         
         # Calculate realized volatility (sample standard deviation)
-        if len(returns_array) > 1:
+        if config.enable_realized_volatility and len(returns_array) > 1:
             variance = np.sum((returns_array - mean_return) ** 2) / (len(returns_array) - 1)
             realized_vol = np.sqrt(variance)
         else:
             realized_vol = 0.0
         
         # Annualize based on calendar
-        if calendar == "trading":
-            annualization_factor = np.sqrt(252)
-        elif calendar == "calendar":
-            annualization_factor = np.sqrt(365.25)
+        if config.enable_annualization:
+            if calendar == "trading":
+                annualization_factor = np.sqrt(float(config.trading_days_per_year))
+            elif calendar == "calendar":
+                annualization_factor = np.sqrt(config.calendar_days_per_year)
+            else:
+                annualization_factor = np.sqrt(float(config.trading_days_per_year))  # Default to trading
         else:
-            annualization_factor = np.sqrt(252)  # Default to trading
+            annualization_factor = 1.0
         
-        realized_vol_annual = realized_vol * annualization_factor
+        realized_vol_annual = realized_vol * annualization_factor if config.enable_annualization else realized_vol
         
         # Calculate rolling volatility
         rolling_vol = []
-        if len(returns_array) >= window_size:
+        if config.enable_rolling_volatility and len(returns_array) >= window_size:
             for i in range(window_size - 1, len(returns_array)):
                 window_returns = returns_array[i - window_size + 1:i + 1]
                 window_mean = np.mean(window_returns)
@@ -113,7 +140,7 @@ class VolatilityBlock(BlockTemplate):
             "calendar": calendar
         }
         
-        return output_class(
+        return VolatilityOutputs(
             realized_volatility=float(realized_vol),
             realized_volatility_annual=float(realized_vol_annual),
             rolling_volatility=rolling_vol,
@@ -134,17 +161,8 @@ class VolatilityBlock(BlockTemplate):
             "Higher volatility indicates greater price dispersion and risk."
         )
     
-    def get_block_inputs(self) -> Type[BaseModel]:
-        class VolatilityInputs(BaseModel):
-            returns_series: List[float]
-            window_size: int = 252
-            calendar: str = "trading"
+    def get_block_inputs(self) -> Type[VolatilityInputs]:
         return VolatilityInputs
     
-    def get_block_outputs(self) -> Type[BaseModel]:
-        class VolatilityOutputs(BaseModel):
-            realized_volatility: float
-            realized_volatility_annual: float
-            rolling_volatility: List[float]
-            windowed_stats: dict
+    def get_block_outputs(self) -> Type[VolatilityOutputs]:
         return VolatilityOutputs

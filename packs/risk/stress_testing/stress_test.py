@@ -12,7 +12,11 @@ class StressTestOutputs(BaseModel):
     current_value: float
     stress_results: Dict[str, Dict[str, float]]
 
-class StressTestBlock(BlockTemplate[StressTestInputs, StressTestOutputs]):
+class StressTestConfig(BaseModel):
+    enable_multi_asset_stress: bool = True
+    enable_portfolio_level_stress: bool = True
+
+class StressTestBlock(BlockTemplate[StressTestInputs, StressTestOutputs, StressTestConfig]):
     """
     Applies historical stress scenarios to current portfolio to assess potential losses.
     
@@ -50,6 +54,12 @@ class StressTestBlock(BlockTemplate[StressTestInputs, StressTestOutputs]):
     - Regulatory compliance: Meet stress testing requirements
     """
     
+    def __init__(self):
+        super().__init__()
+    
+    def get_block_config(self) -> Type[StressTestConfig]:
+        return StressTestConfig
+    
     def execute(self, *args, **kwargs) -> StressTestOutputs:
         """
         Execute stress test by applying historical scenarios to current portfolio.
@@ -65,6 +75,7 @@ class StressTestBlock(BlockTemplate[StressTestInputs, StressTestOutputs]):
         4. Return stress test results for all scenarios
         """
         inputs = self._extract_inputs(*args, **kwargs)
+        config = self.get_config()
         
         positions = inputs.positions
         scenario_data = inputs.scenario_data
@@ -76,7 +87,7 @@ class StressTestBlock(BlockTemplate[StressTestInputs, StressTestOutputs]):
         stress_results = {}
         
         for scenario_name, scenario_returns in scenario_data.items():
-            if isinstance(scenario_returns, dict):
+            if config.enable_multi_asset_stress and isinstance(scenario_returns, dict):
                 # Multi-asset stress: V_stressed = Σ(w_i × V_i × (1 + R_i_scenario))
                 stressed_value = 0.0
                 
@@ -91,7 +102,7 @@ class StressTestBlock(BlockTemplate[StressTestInputs, StressTestOutputs]):
                     stressed_asset_value = asset_value * (1 + asset_return)
                     stressed_value += stressed_asset_value
             
-            elif isinstance(scenario_returns, (int, float)):
+            elif config.enable_portfolio_level_stress and isinstance(scenario_returns, (int, float)):
                 # Single portfolio-level return
                 # V_stressed = V_current × (1 + R_scenario)
                 stressed_value = current_value * (1 + scenario_returns)

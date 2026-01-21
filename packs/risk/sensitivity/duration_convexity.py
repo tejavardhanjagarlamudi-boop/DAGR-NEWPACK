@@ -3,8 +3,24 @@ from typing import Type, List, Dict, Any
 from pydantic import BaseModel
 import numpy as np
 
+class DurationConvexityInputs(BaseModel):
+    security_master: Dict[str, Dict[str, float]]  # {security_id: {duration: float, convexity: float}}
+    positions: List[Dict[str, Any]]
+    yield_curves: Dict[str, Any] = {}
 
-class DurationConvexityBlock(BlockTemplate):
+class DurationConvexityOutputs(BaseModel):
+    portfolio_duration: float
+    portfolio_convexity: float
+    dv01: float
+    portfolio_value: float
+    security_details: List[Dict[str, Any]]
+
+class DurationConvexityConfig(BaseModel):
+    enable_duration: bool = True
+    enable_convexity: bool = True
+    enable_dv01: bool = True
+
+class DurationConvexityBlock(BlockTemplate[DurationConvexityInputs, DurationConvexityOutputs, DurationConvexityConfig]):
     """
     Calculates portfolio duration, convexity, and DV01 from security master data.
     
@@ -38,7 +54,13 @@ class DurationConvexityBlock(BlockTemplate):
     - DV01: Dollar impact of 1 bp yield change (useful for hedging)
     """
     
-    def execute(self, inputs: BaseModel, *args, **kwargs) -> BaseModel:
+    def __init__(self):
+        super().__init__()
+    
+    def get_block_config(self) -> Type[DurationConvexityConfig]:
+        return DurationConvexityConfig
+    
+    def execute(self, *args, **kwargs) -> DurationConvexityOutputs:
         """
         Execute duration and convexity calculation.
         
@@ -52,11 +74,12 @@ class DurationConvexityBlock(BlockTemplate):
         5. Calculate DV01
         6. Return duration, convexity, and DV01 metrics
         """
-        output_class = self.get_block_outputs()
+        inputs = self._extract_inputs(*args, **kwargs)
+        config = self.get_config()
         
-        positions = inputs.positions if hasattr(inputs, 'positions') else []
-        security_master = inputs.security_master if hasattr(inputs, 'security_master') else {}
-        yield_curves = inputs.yield_curves if hasattr(inputs, 'yield_curves') else {}
+        positions = inputs.positions
+        security_master = inputs.security_master
+        yield_curves = inputs.yield_curves
         
         # Calculate portfolio value and weights
         portfolio_value = sum(p.get('value', p.get('base_currency_value', 0)) for p in positions) if positions else 0.0
@@ -83,8 +106,10 @@ class DurationConvexityBlock(BlockTemplate):
             weight = weights[i] if i < len(weights) else 0.0
             asset_value = position.get('value', position.get('base_currency_value', 0))
             
-            portfolio_duration += weight * duration
-            portfolio_convexity += weight * convexity
+            if config.enable_duration:
+                portfolio_duration += weight * duration
+            if config.enable_convexity:
+                portfolio_convexity += weight * convexity
             
             security_details.append({
                 "security_id": security_id,
@@ -92,15 +117,18 @@ class DurationConvexityBlock(BlockTemplate):
                 "value": float(asset_value),
                 "duration": float(duration),
                 "convexity": float(convexity),
-                "contribution_duration": float(weight * duration),
-                "contribution_convexity": float(weight * convexity)
+                "contribution_duration": float(weight * duration) if config.enable_duration else 0.0,
+                "contribution_convexity": float(weight * convexity) if config.enable_convexity else 0.0
             })
         
         # Calculate DV01 (Dollar Duration)
         # DV01 = D_portfolio × V_portfolio × 0.0001
-        dv01 = portfolio_duration * portfolio_value * 0.0001
+        if config.enable_dv01:
+            dv01 = portfolio_duration * portfolio_value * 0.0001
+        else:
+            dv01 = 0.0
         
-        return output_class(
+        return DurationConvexityOutputs(
             portfolio_duration=float(portfolio_duration),
             portfolio_convexity=float(portfolio_convexity),
             dv01=float(dv01),
@@ -123,18 +151,8 @@ class DurationConvexityBlock(BlockTemplate):
             "(prices rise more than fall for equal yield changes). DV01 useful for hedging interest rate risk."
         )
     
-    def get_block_inputs(self) -> Type[BaseModel]:
-        class DurationConvexityInputs(BaseModel):
-            security_master: Dict[str, Dict[str, float]]  # {security_id: {duration: float, convexity: float}}
-            positions: List[Dict[str, Any]]
-            yield_curves: Dict[str, Any] = {}
+    def get_block_inputs(self) -> Type[DurationConvexityInputs]:
         return DurationConvexityInputs
     
-    def get_block_outputs(self) -> Type[BaseModel]:
-        class DurationConvexityOutputs(BaseModel):
-            portfolio_duration: float
-            portfolio_convexity: float
-            dv01: float
-            portfolio_value: float
-            security_details: List[Dict[str, Any]]
+    def get_block_outputs(self) -> Type[DurationConvexityOutputs]:
         return DurationConvexityOutputs

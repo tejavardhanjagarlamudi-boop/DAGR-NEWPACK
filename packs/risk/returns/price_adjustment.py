@@ -15,7 +15,15 @@ class PriceAdjustmentOutputs(BaseModel):
     continuity_check_passed: bool
     continuity_errors: List[Dict[str, Any]]
 
-class PriceAdjustmentBlock(BlockTemplate[PriceAdjustmentInputs, PriceAdjustmentOutputs]):
+class PriceAdjustmentConfig(BaseModel):
+    enable_split_adjustment: bool = True
+    enable_dividend_adjustment: bool = True
+    enable_tr_factor_calculation: bool = True
+    enable_continuity_check: bool = True
+    continuity_tolerance_bps: float = 1.0
+    continuity_window_days: int = 2
+
+class PriceAdjustmentBlock(BlockTemplate[PriceAdjustmentInputs, PriceAdjustmentOutputs, PriceAdjustmentConfig]):
     """
     Applies corporate actions and calculates total return factors with continuity checks.
     
@@ -40,6 +48,12 @@ class PriceAdjustmentBlock(BlockTemplate[PriceAdjustmentInputs, PriceAdjustmentO
     - Emits 412-UNADJUSTED_SERIES error if continuity check fails
     """
     
+    def __init__(self):
+        super().__init__()
+    
+    def get_block_config(self) -> Type[PriceAdjustmentConfig]:
+        return PriceAdjustmentConfig
+    
     def execute(self, *args, **kwargs) -> PriceAdjustmentOutputs:
         """
         Execute price adjustment with corporate actions and continuity validation.
@@ -56,6 +70,7 @@ class PriceAdjustmentBlock(BlockTemplate[PriceAdjustmentInputs, PriceAdjustmentO
         6. Return adjusted prices and TR factors
         """
         inputs = self._extract_inputs(*args, **kwargs)
+        config = self.get_config()
         
         raw_prices = inputs.raw_prices
         corporate_actions = inputs.corporate_actions
@@ -125,20 +140,20 @@ class PriceAdjustmentBlock(BlockTemplate[PriceAdjustmentInputs, PriceAdjustmentO
                     # Handle array case
                     adj_close_col_idx = int(adj_close_col_loc[0]) if hasattr(adj_close_col_loc, '__len__') and len(adj_close_col_loc) > 0 else 0
                 
-                if action_type == 'split':
+                if config.enable_split_adjustment and action_type == 'split':
                     split_ratio = action.get('split_ratio', 1.0)
                     # Adjust all prices before the split
                     if 'adj_close' in symbol_prices.columns:
                         symbol_prices.iloc[:action_row_idx+1, adj_close_col_idx] *= split_ratio
                 
-                elif action_type in ['dividend', 'cash_dividend']:
+                elif config.enable_dividend_adjustment and action_type in ['dividend', 'cash_dividend']:
                     dividend = action.get('amount', 0.0)
                     # Adjust prices before ex-dividend date
                     if 'adj_close' in symbol_prices.columns:
                         symbol_prices.iloc[:action_row_idx+1, adj_close_col_idx] -= dividend
             
             # Calculate total return factors
-            if 'adj_close' in symbol_prices.columns:
+            if config.enable_tr_factor_calculation and 'adj_close' in symbol_prices.columns:
                 prices = symbol_prices['adj_close'].values
                 dates = symbol_prices['date'].values
                 
@@ -157,13 +172,14 @@ class PriceAdjustmentBlock(BlockTemplate[PriceAdjustmentInputs, PriceAdjustmentO
                         })
                 
                 # Continuity check around corporate actions
-                for action in symbol_actions:
-                    action_date_raw = action.get('date')
-                    if action_date_raw is None:
-                        continue
-                    action_date = pd.to_datetime(action_date_raw)
-                    window_start = action_date - timedelta(days=2)
-                    window_end = action_date + timedelta(days=2)
+                if config.enable_continuity_check:
+                    for action in symbol_actions:
+                        action_date_raw = action.get('date')
+                        if action_date_raw is None:
+                            continue
+                        action_date = pd.to_datetime(action_date_raw)
+                        window_start = action_date - timedelta(days=config.continuity_window_days)
+                        window_end = action_date + timedelta(days=config.continuity_window_days)
                     
                     window_prices = symbol_prices[
                         (symbol_prices['date'] >= window_start) & 
@@ -191,7 +207,8 @@ class PriceAdjustmentBlock(BlockTemplate[PriceAdjustmentInputs, PriceAdjustmentO
                                 # Continuity error
                                 continuity_error = abs(linked_return - direct_return)
                                 
-                                if continuity_error > 0.0001:  # 1 bps tolerance
+                                tolerance = config.continuity_tolerance_bps / 10000.0  # Convert bps to decimal
+                                if continuity_error > tolerance:
                                     continuity_check_passed = False
                                     continuity_errors.append({
                                         "symbol": symbol,

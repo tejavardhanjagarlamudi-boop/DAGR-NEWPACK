@@ -18,7 +18,13 @@ class ExposureAnalysisOutputs(BaseModel):
     short_exposure: float
     total_value: float
 
-class ExposureAnalysisBlock(BlockTemplate[ExposureAnalysisInputs, ExposureAnalysisOutputs]):
+class ExposureAnalysisConfig(BaseModel):
+    enable_asset_exposure: bool = True
+    enable_sector_exposure: bool = True
+    enable_region_exposure: bool = True
+    enable_net_gross_exposure: bool = True
+
+class ExposureAnalysisBlock(BlockTemplate[ExposureAnalysisInputs, ExposureAnalysisOutputs, ExposureAnalysisConfig]):
     """
     Calculates portfolio exposure by asset, sector, and region with net/gross exposure analysis.
     
@@ -53,6 +59,12 @@ class ExposureAnalysisBlock(BlockTemplate[ExposureAnalysisInputs, ExposureAnalys
     - Portfolio construction: Ensure diversification across dimensions
     """
     
+    def __init__(self):
+        super().__init__()
+    
+    def get_block_config(self) -> Type[ExposureAnalysisConfig]:
+        return ExposureAnalysisConfig
+    
     def execute(self, *args, **kwargs) -> ExposureAnalysisOutputs:
         """
         Execute exposure analysis across multiple dimensions.
@@ -67,6 +79,7 @@ class ExposureAnalysisBlock(BlockTemplate[ExposureAnalysisInputs, ExposureAnalys
         7. Return comprehensive exposure tables
         """
         inputs = self._extract_inputs(*args, **kwargs)
+        config = self.get_config()
         
         positions = inputs.positions
         security_master = inputs.security_master
@@ -79,36 +92,41 @@ class ExposureAnalysisBlock(BlockTemplate[ExposureAnalysisInputs, ExposureAnalys
         long_exposure = 0.0
         short_exposure = 0.0
         
-        for position in positions:
-            asset_id = position.get('symbol', position.get('asset_id', ''))
-            value = position.get('value', position.get('base_currency_value', 0))
-            
-            asset_exposures[asset_id] = {
-                "absolute": float(value),
-                "percentage": float((value / total_value * 100) if total_value > 0 else 0.0),
-                "quantity": position.get('quantity', 0.0)
-            }
-            
-            # Track long/short
-            if value > 0:
-                long_exposure += value
-            else:
-                short_exposure += abs(value)
+        if config.enable_asset_exposure:
+            for position in positions:
+                asset_id = position.get('symbol', position.get('asset_id', ''))
+                value = position.get('value', position.get('base_currency_value', 0))
+                
+                asset_exposures[asset_id] = {
+                    "absolute": float(value),
+                    "percentage": float((value / total_value * 100) if total_value > 0 else 0.0),
+                    "quantity": position.get('quantity', 0.0)
+                }
+                
+                # Track long/short
+                if config.enable_net_gross_exposure:
+                    if value > 0:
+                        long_exposure += value
+                    else:
+                        short_exposure += abs(value)
         
         # Sector and region exposures
         sector_exposures: Dict[str, float] = defaultdict(float)
         region_exposures: Dict[str, float] = defaultdict(float)
         
-        for position in positions:
-            asset_id = position.get('symbol', position.get('asset_id', ''))
-            value = position.get('value', position.get('base_currency_value', 0))
-            security_data = security_master.get(asset_id, {})
-            
-            sector = security_data.get('sector', 'Unknown') if isinstance(security_data, dict) else 'Unknown'
-            region = security_data.get('region', 'Unknown') if isinstance(security_data, dict) else 'Unknown'
-            
-            sector_exposures[sector] += value
-            region_exposures[region] += value
+        if config.enable_sector_exposure or config.enable_region_exposure:
+            for position in positions:
+                asset_id = position.get('symbol', position.get('asset_id', ''))
+                value = position.get('value', position.get('base_currency_value', 0))
+                security_data = security_master.get(asset_id, {})
+                
+                sector = security_data.get('sector', 'Unknown') if isinstance(security_data, dict) else 'Unknown'
+                region = security_data.get('region', 'Unknown') if isinstance(security_data, dict) else 'Unknown'
+                
+                if config.enable_sector_exposure:
+                    sector_exposures[sector] += value
+                if config.enable_region_exposure:
+                    region_exposures[region] += value
         
         # Convert to percentage and format
         sector_exposures_formatted = {}
@@ -128,8 +146,12 @@ class ExposureAnalysisBlock(BlockTemplate[ExposureAnalysisInputs, ExposureAnalys
             }
         
         # Net and gross exposure
-        net_exposure = long_exposure - short_exposure
-        gross_exposure = long_exposure + short_exposure
+        if config.enable_net_gross_exposure:
+            net_exposure = long_exposure - short_exposure
+            gross_exposure = long_exposure + short_exposure
+        else:
+            net_exposure = 0.0
+            gross_exposure = 0.0
         
         return ExposureAnalysisOutputs(
             asset_exposures=asset_exposures,

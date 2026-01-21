@@ -83,20 +83,16 @@ class Node:
             
             self.block_instance = block
             
-            # Get the block's input schema class
-            input_schema_class = block.get_block_inputs()
-            
-            if not issubclass(input_schema_class, BaseModel):
-                raise TypeError(f"Block {self.blockId} get_block_inputs() must return a BaseModel class")
-            
-            # Validate and deserialize inputs dict to BaseModel
+            # Prepare inputs for execution (validation will happen in _extract_inputs)
             if self.inputs is None:
                 self.inputs = {}
             
-            self.inputs_model = input_schema_class.model_validate(self.inputs)
+            # Execute the block with inputs as kwargs (validation happens in _extract_inputs)
+            result = block.execute(**self.inputs)
             
-            # Execute the block with validated BaseModel inputs
-            result = block.execute(self.inputs_model)
+            # Store inputs_model for reference (extracted by _extract_inputs during execution)
+            # Note: This is set after execution for potential debugging/reference
+            # The actual validation happens inside block.execute() via _extract_inputs()
             
             # Validate that result matches the block's output schema
             output_schema_class = block.get_block_outputs()

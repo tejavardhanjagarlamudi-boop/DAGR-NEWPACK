@@ -3,8 +3,20 @@ from typing import Type, List
 from pydantic import BaseModel
 import numpy as np
 
+class ExpectedShortfallInputs(BaseModel):
+    historical_returns: List[float]
+    var_threshold: float
 
-class ExpectedShortfallBlock(BlockTemplate):
+class ExpectedShortfallOutputs(BaseModel):
+    es_value: float
+    cvar_value: float
+    confidence_level: float
+    tail_return_count: int
+
+class ExpectedShortfallConfig(BaseModel):
+    confidence_level: float = 0.95
+
+class ExpectedShortfallBlock(BlockTemplate[ExpectedShortfallInputs, ExpectedShortfallOutputs, ExpectedShortfallConfig]):
     """
     Calculates Expected Shortfall (ES), also known as Conditional Value at Risk (CVaR).
     
@@ -39,7 +51,13 @@ class ExpectedShortfallBlock(BlockTemplate):
     - ES represents expected loss in worst (1-α)% of scenarios
     """
     
-    def execute(self, inputs: BaseModel, *args, **kwargs) -> BaseModel:
+    def __init__(self):
+        super().__init__()
+    
+    def get_block_config(self) -> Type[ExpectedShortfallConfig]:
+        return ExpectedShortfallConfig
+    
+    def execute(self, *args, **kwargs) -> ExpectedShortfallOutputs:
         """
         Execute Expected Shortfall calculation from historical returns and VaR threshold.
         
@@ -50,14 +68,15 @@ class ExpectedShortfallBlock(BlockTemplate):
         4. ES = -mean(tail returns)
         5. Return ES/CVaR value
         """
-        output_class = self.get_block_outputs()
+        inputs = self._extract_inputs(*args, **kwargs)
         
-        historical_returns = np.array(inputs.historical_returns) if hasattr(inputs, 'historical_returns') and inputs.historical_returns else np.array([])
-        var_threshold = inputs.var_threshold if hasattr(inputs, 'var_threshold') else 0.0
-        confidence_level = inputs.confidence_level if hasattr(inputs, 'confidence_level') else 0.95
+        historical_returns = np.array(inputs.historical_returns) if inputs.historical_returns else np.array([])
+        var_threshold = inputs.var_threshold
+        config = self.get_config()
+        confidence_level = config.confidence_level
         
         if len(historical_returns) == 0 or var_threshold <= 0:
-            return output_class(
+            return ExpectedShortfallOutputs(
                 es_value=0.0,
                 cvar_value=0.0,
                 confidence_level=confidence_level,
@@ -79,7 +98,7 @@ class ExpectedShortfallBlock(BlockTemplate):
             cvar_value = var_threshold
             tail_return_count = 0
         
-        return output_class(
+        return ExpectedShortfallOutputs(
             es_value=float(es_value),
             cvar_value=float(cvar_value),
             confidence_level=confidence_level,
@@ -101,17 +120,8 @@ class ExpectedShortfallBlock(BlockTemplate):
             "Represents expected loss in worst (1-α)% of scenarios."
         )
     
-    def get_block_inputs(self) -> Type[BaseModel]:
-        class ExpectedShortfallInputs(BaseModel):
-            historical_returns: List[float]
-            var_threshold: float
-            confidence_level: float = 0.95
+    def get_block_inputs(self) -> Type[ExpectedShortfallInputs]:
         return ExpectedShortfallInputs
     
-    def get_block_outputs(self) -> Type[BaseModel]:
-        class ExpectedShortfallOutputs(BaseModel):
-            es_value: float
-            cvar_value: float
-            confidence_level: float
-            tail_return_count: int
+    def get_block_outputs(self) -> Type[ExpectedShortfallOutputs]:
         return ExpectedShortfallOutputs

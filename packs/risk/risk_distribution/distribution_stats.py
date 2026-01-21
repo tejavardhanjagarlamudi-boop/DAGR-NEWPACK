@@ -20,7 +20,7 @@ class DistributionStatsOutputs(BaseModel):
     kurtosis: float
     percentiles: Dict[str, float]
 
-class DistributionStatsBlock(BlockTemplate[DistributionStatsInputs, DistributionStatsOutputs]):
+class DistributionStatsBlock(BlockTemplate[DistributionStatsInputs, DistributionStatsOutputs, DistributionStatsConfig]):
     """
     Calculates comprehensive distribution statistics including skew, kurtosis, and percentiles.
     
@@ -54,7 +54,7 @@ class DistributionStatsBlock(BlockTemplate[DistributionStatsInputs, Distribution
     def __init__(self):
         super().__init__()
     
-    def get_block_config(self) -> Type[BaseModel]:
+    def get_block_config(self) -> Type[DistributionStatsConfig]:
         return DistributionStatsConfig
     
     def execute(self, *args, **kwargs) -> DistributionStatsOutputs:
@@ -70,9 +70,7 @@ class DistributionStatsBlock(BlockTemplate[DistributionStatsInputs, Distribution
         6. Return comprehensive statistics
         """
         inputs = self._extract_inputs(*args, **kwargs)
-        
-        config_class = self.get_block_config()
-        config = cast(DistributionStatsConfig, config_class())
+        config = self.get_config()
         
         returns_series = inputs.returns_series
         

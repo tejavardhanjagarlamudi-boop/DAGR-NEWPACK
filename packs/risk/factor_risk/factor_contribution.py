@@ -1,10 +1,28 @@
 from template.block_template import BlockTemplate
-from typing import Type, Dict, List
+from typing import Type, Dict, List, Any
 from pydantic import BaseModel
 import numpy as np
 
+class FactorContributionInputs(BaseModel):
+    factor_exposures: Dict[str, float]
+    factor_returns: Dict[str, float]
+    portfolio_return: float
+    factor_covariance_matrix: Dict[str, Any] = {}
+    active_exposures: Dict[str, float] = {}
+    tracking_error: float = 0.0
 
-class FactorContributionBlock(BlockTemplate):
+class FactorContributionOutputs(BaseModel):
+    factor_contributions: Dict[str, Dict[str, float]]
+    total_factor_return: float
+    portfolio_return: float
+    factor_explained_return: float
+
+class FactorContributionConfig(BaseModel):
+    enable_return_contribution: bool = True
+    enable_risk_contribution: bool = True
+    enable_marginal_contribution: bool = False
+
+class FactorContributionBlock(BlockTemplate[FactorContributionInputs, FactorContributionOutputs, FactorContributionConfig]):
     """
     Calculates factor contribution to portfolio return and risk.
     
@@ -38,7 +56,13 @@ class FactorContributionBlock(BlockTemplate):
     - Risk budgeting: Allocate risk across factors
     """
     
-    def execute(self, inputs: BaseModel, *args, **kwargs) -> BaseModel:
+    def __init__(self):
+        super().__init__()
+    
+    def get_block_config(self) -> Type[FactorContributionConfig]:
+        return FactorContributionConfig
+    
+    def execute(self, *args, **kwargs) -> FactorContributionOutputs:
         """
         Execute factor contribution calculation.
         
@@ -50,14 +74,15 @@ class FactorContributionBlock(BlockTemplate):
         5. Calculate risk contributions (if covariance matrix provided)
         6. Return comprehensive contribution analysis
         """
-        output_class = self.get_block_outputs()
+        inputs = self._extract_inputs(*args, **kwargs)
+        config = self.get_config()
         
-        factor_exposures = inputs.factor_exposures if hasattr(inputs, 'factor_exposures') else {}
-        factor_returns = inputs.factor_returns if hasattr(inputs, 'factor_returns') else {}
-        portfolio_return = inputs.portfolio_return if hasattr(inputs, 'portfolio_return') else 0.0
-        factor_covariance = inputs.factor_covariance_matrix if hasattr(inputs, 'factor_covariance_matrix') else {}
-        active_exposures = inputs.active_exposures if hasattr(inputs, 'active_exposures') else {}
-        tracking_error = inputs.tracking_error if hasattr(inputs, 'tracking_error') else 0.0
+        factor_exposures = inputs.factor_exposures
+        factor_returns = inputs.factor_returns
+        portfolio_return = inputs.portfolio_return
+        factor_covariance = inputs.factor_covariance_matrix
+        active_exposures = inputs.active_exposures
+        tracking_error = inputs.tracking_error
         
         # Calculate factor return contributions
         factor_contributions = {}
@@ -68,21 +93,27 @@ class FactorContributionBlock(BlockTemplate):
             factor_return = factor_returns.get(factor_name, 0.0)
             
             # Factor return contribution: R_factor_j = E_j × R_factor_j
-            return_contribution = exposure * factor_return
+            return_contribution = exposure * factor_return if config.enable_return_contribution else 0.0
             total_factor_return += return_contribution
             
             # Percentage contribution
-            percentage_contribution = (return_contribution / portfolio_return * 100) if portfolio_return != 0 else 0.0
+            percentage_contribution = (return_contribution / portfolio_return * 100) if portfolio_return != 0 and config.enable_return_contribution else 0.0
             
             # Risk contribution (if data available)
             risk_contribution = 0.0
-            if factor_covariance and active_exposures and tracking_error > 0:
+            if config.enable_risk_contribution and factor_covariance and active_exposures and tracking_error > 0:
                 # Simplified risk contribution calculation
                 # RC_j = (E_j × Σ_factor_j × E_active) / TE
                 factor_var = factor_covariance.get(factor_name, {}).get(factor_name, 0.0) if isinstance(factor_covariance, dict) else 0.0
                 active_exp = active_exposures.get(factor_name, 0.0)
                 if factor_var > 0:
                     risk_contribution = (exposure * factor_var * active_exp) / tracking_error
+            
+            # Marginal contribution (if enabled)
+            marginal_contribution = 0.0
+            if config.enable_marginal_contribution and factor_covariance and tracking_error > 0:
+                # Marginal contribution calculation would go here
+                pass
             
             factor_contributions[factor_name] = {
                 "return_contribution": float(return_contribution),
@@ -92,7 +123,7 @@ class FactorContributionBlock(BlockTemplate):
                 "risk_contribution": float(risk_contribution)
             }
         
-        return output_class(
+        return FactorContributionOutputs(
             factor_contributions=factor_contributions,
             total_factor_return=float(total_factor_return),
             portfolio_return=float(portfolio_return),
@@ -113,20 +144,8 @@ class FactorContributionBlock(BlockTemplate):
             "risk decomposition, factor tilting decisions, and risk budgeting across factors."
         )
     
-    def get_block_inputs(self) -> Type[BaseModel]:
-        class FactorContributionInputs(BaseModel):
-            factor_exposures: Dict[str, float]
-            factor_returns: Dict[str, float]
-            portfolio_return: float
-            factor_covariance_matrix: Dict[str, Any] = {}
-            active_exposures: Dict[str, float] = {}
-            tracking_error: float = 0.0
+    def get_block_inputs(self) -> Type[FactorContributionInputs]:
         return FactorContributionInputs
     
-    def get_block_outputs(self) -> Type[BaseModel]:
-        class FactorContributionOutputs(BaseModel):
-            factor_contributions: Dict[str, Dict[str, float]]
-            total_factor_return: float
-            portfolio_return: float
-            factor_explained_return: float
+    def get_block_outputs(self) -> Type[FactorContributionOutputs]:
         return FactorContributionOutputs

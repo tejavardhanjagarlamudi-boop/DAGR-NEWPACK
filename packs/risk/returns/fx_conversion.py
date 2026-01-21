@@ -4,8 +4,23 @@ from pydantic import BaseModel
 import pandas as pd
 from datetime import datetime, timedelta
 
+class FXConversionInputs(BaseModel):
+    positions: List[Dict[str, Any]]
+    fx_rates: List[Dict[str, Any]]
+    base_ccy: str
 
-class FXConversionBlock(BlockTemplate):
+class FXConversionOutputs(BaseModel):
+    base_currency_positions: List[Dict[str, Any]]
+    base_currency_valuations: Dict[str, Any]
+    conversion_errors: List[Dict[str, Any]]
+
+class FXConversionConfig(BaseModel):
+    enable_triangulation: bool = True
+    enable_forward_fill: bool = True
+    forward_fill_lookback_days: int = 5
+    triangulation_base_currency: str = "USD"
+
+class FXConversionBlock(BlockTemplate[FXConversionInputs, FXConversionOutputs, FXConversionConfig]):
     """
     Converts multi-currency positions to base currency using FX rates with triangulation support.
     
@@ -28,7 +43,13 @@ class FXConversionBlock(BlockTemplate):
     - If FX still missing after forward-fill → 412-DATA_GAP error
     """
     
-    def execute(self, inputs: BaseModel, *args, **kwargs) -> BaseModel:
+    def __init__(self):
+        super().__init__()
+    
+    def get_block_config(self) -> Type[FXConversionConfig]:
+        return FXConversionConfig
+    
+    def execute(self, *args, **kwargs) -> FXConversionOutputs:
         """
         Execute FX conversion with triangulation and forward-fill support.
         
@@ -45,14 +66,15 @@ class FXConversionBlock(BlockTemplate):
         4. Aggregate converted positions
         5. Return base-currency positions and valuations
         """
-        output_class = self.get_block_outputs()
+        inputs = self._extract_inputs(*args, **kwargs)
+        config = self.get_config()
         
-        positions = inputs.positions if hasattr(inputs, 'positions') else []
-        fx_rates = inputs.fx_rates if hasattr(inputs, 'fx_rates') else []
-        base_ccy = inputs.base_ccy if hasattr(inputs, 'base_ccy') else 'USD'
+        positions = inputs.positions
+        fx_rates = inputs.fx_rates
+        base_ccy = inputs.base_ccy
         
         if not positions:
-            return output_class(
+            return FXConversionOutputs(
                 base_currency_positions=[],
                 base_currency_valuations={},
                 conversion_errors=[]
@@ -121,18 +143,19 @@ class FXConversionBlock(BlockTemplate):
                 except:
                     pass
             
-            # Try triangulation via USD
-            if fx_rate is None and position_date:
+            # Try triangulation via base currency (default USD)
+            if config.enable_triangulation and fx_rate is None and position_date:
                 try:
                     date_obj = pd.to_datetime(position_date)
                     date_str = str(date_obj.date())
+                    triang_base = config.triangulation_base_currency
                     
-                    # Check for position_ccy/USD
-                    key1 = (date_str, position_ccy, 'USD')
+                    # Check for position_ccy/triang_base
+                    key1 = (date_str, position_ccy, triang_base)
                     rate1 = fx_lookup.get(key1)
                     
-                    # Check for USD/base_ccy
-                    key2 = (date_str, 'USD', base_ccy)
+                    # Check for triang_base/base_ccy
+                    key2 = (date_str, triang_base, base_ccy)
                     rate2 = fx_lookup.get(key2)
                     
                     if rate1 is not None and rate2 is not None:
@@ -141,10 +164,10 @@ class FXConversionBlock(BlockTemplate):
                     pass
             
             # Forward-fill: look for next business day within lookback
-            if fx_rate is None and position_date:
+            if config.enable_forward_fill and fx_rate is None and position_date:
                 try:
                     date_obj = pd.to_datetime(position_date)
-                    lookback_end = date_obj + timedelta(days=5)  # 5 business days lookback
+                    lookback_end = date_obj + timedelta(days=config.forward_fill_lookback_days)
                     
                     for check_date in pd.date_range(date_obj, lookback_end, freq='B'):
                         date_str = str(check_date.date())
@@ -198,7 +221,7 @@ class FXConversionBlock(BlockTemplate):
             "by_original_currency": {k: float(v) for k, v in valuations_by_currency.items()}
         }
         
-        return output_class(
+        return FXConversionOutputs(
             base_currency_positions=base_currency_positions,
             base_currency_valuations=base_currency_valuations,
             conversion_errors=conversion_errors
@@ -217,16 +240,8 @@ class FXConversionBlock(BlockTemplate):
             "(FX_A/B = FX_A/USD × FX_USD/B) or emits 412-DATA_GAP error if conversion cannot be performed."
         )
     
-    def get_block_inputs(self) -> Type[BaseModel]:
-        class FXConversionInputs(BaseModel):
-            positions: List[Dict[str, Any]]
-            fx_rates: List[Dict[str, Any]]
-            base_ccy: str
+    def get_block_inputs(self) -> Type[FXConversionInputs]:
         return FXConversionInputs
     
-    def get_block_outputs(self) -> Type[BaseModel]:
-        class FXConversionOutputs(BaseModel):
-            base_currency_positions: List[Dict[str, Any]]
-            base_currency_valuations: Dict[str, Any]
-            conversion_errors: List[Dict[str, Any]]
+    def get_block_outputs(self) -> Type[FXConversionOutputs]:
         return FXConversionOutputs

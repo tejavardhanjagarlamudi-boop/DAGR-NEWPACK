@@ -6,7 +6,6 @@ import numpy as np
 class ConcentrationAnalysisInputs(BaseModel):
     positions: List[Dict[str, Any]]
     weights: List[float] = []
-    top_n: int = 10
 
 class ConcentrationAnalysisOutputs(BaseModel):
     hhi: float
@@ -15,7 +14,13 @@ class ConcentrationAnalysisOutputs(BaseModel):
     top_holdings: List[Dict[str, Any]]
     total_holdings: int
 
-class ConcentrationAnalysisBlock(BlockTemplate[ConcentrationAnalysisInputs, ConcentrationAnalysisOutputs]):
+class ConcentrationAnalysisConfig(BaseModel):
+    enable_hhi: bool = True
+    enable_effective_holdings: bool = True
+    enable_top_n_analysis: bool = True
+    top_n: int = 10
+
+class ConcentrationAnalysisBlock(BlockTemplate[ConcentrationAnalysisInputs, ConcentrationAnalysisOutputs, ConcentrationAnalysisConfig]):
     """
     Calculates concentration metrics including Herfindahl-Hirschman Index (HHI) and top N holdings analysis.
     
@@ -65,10 +70,11 @@ class ConcentrationAnalysisBlock(BlockTemplate[ConcentrationAnalysisInputs, Conc
         7. Return concentration metrics
         """
         inputs = self._extract_inputs(*args, **kwargs)
+        config = self.get_config()
         
         positions = inputs.positions
         weights = inputs.weights
-        top_n = inputs.top_n
+        top_n = config.top_n
         
         # Calculate weights if not provided
         if not weights and positions:
@@ -87,29 +93,37 @@ class ConcentrationAnalysisBlock(BlockTemplate[ConcentrationAnalysisInputs, Conc
         weights_array = np.array(weights)
         
         # Calculate HHI: HHI = Σ(w_i²) × 10000
-        hhi = float(np.sum(weights_array ** 2) * 10000)
+        if config.enable_hhi:
+            hhi = float(np.sum(weights_array ** 2) * 10000)
+        else:
+            hhi = 0.0
         
         # Effective number of holdings: N_eff = 10000 / HHI
-        n_eff = 10000 / hhi if hhi > 0 else 0.0
+        if config.enable_effective_holdings:
+            n_eff = 10000 / hhi if hhi > 0 else 0.0
+        else:
+            n_eff = 0.0
         
         # Top N holdings
-        sorted_indices = np.argsort(weights_array)[::-1]  # Descending order
-        top_n_indices = sorted_indices[:top_n]
-        top_n_weights = weights_array[top_n_indices]
-        top_n_concentration = float(np.sum(top_n_weights) * 100)  # As percentage
-        
-        # Top N holdings list with details
+        top_n_concentration = 0.0
         top_holdings: list[Dict[str, Any]] = []
-        for idx in top_n_indices:
-            if idx < len(positions):
-                position = positions[idx]
-                top_holdings.append({
-                    "rank": len(top_holdings) + 1,
-                    "asset_id": position.get('symbol', position.get('asset_id', '')),
-                    "weight": float(weights_array[idx] * 100),  # As percentage
-                    "value": float(position.get('value', position.get('base_currency_value', 0.0))),
-                    "quantity": position.get('quantity', 0.0)
-                })
+        if config.enable_top_n_analysis:
+            sorted_indices = np.argsort(weights_array)[::-1]  # Descending order
+            top_n_indices = sorted_indices[:top_n]
+            top_n_weights = weights_array[top_n_indices]
+            top_n_concentration = float(np.sum(top_n_weights) * 100)  # As percentage
+            
+            # Top N holdings list with details
+            for idx in top_n_indices:
+                if idx < len(positions):
+                    position = positions[idx]
+                    top_holdings.append({
+                        "rank": len(top_holdings) + 1,
+                        "asset_id": position.get('symbol', position.get('asset_id', '')),
+                        "weight": float(weights_array[idx] * 100),  # As percentage
+                        "value": float(position.get('value', position.get('base_currency_value', 0.0))),
+                        "quantity": position.get('quantity', 0.0)
+                    })
         
         return ConcentrationAnalysisOutputs(
             hhi=float(hhi),

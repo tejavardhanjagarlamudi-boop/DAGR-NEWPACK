@@ -4,8 +4,23 @@ from pydantic import BaseModel
 import numpy as np
 from scipy import stats
 
+class BetaCalculationInputs(BaseModel):
+    portfolio_returns: List[float]
+    market_returns: List[float]
 
-class BetaCalculationBlock(BlockTemplate):
+class BetaCalculationOutputs(BaseModel):
+    beta: float
+    alpha: float
+    correlation: float
+    r_squared: float
+
+class BetaCalculationConfig(BaseModel):
+    window: int = 252
+    enable_alpha: bool = True
+    enable_correlation: bool = True
+    enable_r_squared: bool = True
+
+class BetaCalculationBlock(BlockTemplate[BetaCalculationInputs, BetaCalculationOutputs, BetaCalculationConfig]):
     """
     Calculates portfolio beta via regression/covariance with market returns.
     
@@ -41,7 +56,13 @@ class BetaCalculationBlock(BlockTemplate):
     - Beta is scale-independent (ratio measure)
     """
     
-    def execute(self, inputs: BaseModel, *args, **kwargs) -> BaseModel:
+    def __init__(self):
+        super().__init__()
+    
+    def get_block_config(self) -> Type[BetaCalculationConfig]:
+        return BetaCalculationConfig
+    
+    def execute(self, *args, **kwargs) -> BetaCalculationOutputs:
         """
         Execute beta calculation using covariance/variance method.
         
@@ -55,16 +76,17 @@ class BetaCalculationBlock(BlockTemplate):
         7. Calculate correlation
         8. Return beta, alpha, and correlation
         """
-        output_class = self.get_block_outputs()
+        inputs = self._extract_inputs(*args, **kwargs)
+        config = self.get_config()
         
-        portfolio_returns = np.array(inputs.portfolio_returns) if hasattr(inputs, 'portfolio_returns') and inputs.portfolio_returns else np.array([])
-        market_returns = np.array(inputs.market_returns) if hasattr(inputs, 'market_returns') and inputs.market_returns else np.array([])
-        window = inputs.window if hasattr(inputs, 'window') else len(portfolio_returns) if len(portfolio_returns) > 0 else 252
+        portfolio_returns = np.array(inputs.portfolio_returns) if inputs.portfolio_returns else np.array([])
+        market_returns = np.array(inputs.market_returns) if inputs.market_returns else np.array([])
+        window = config.window
         
         # Ensure arrays are aligned and same length
         min_length = min(len(portfolio_returns), len(market_returns))
         if min_length == 0:
-            return output_class(
+            return BetaCalculationOutputs(
                 beta=0.0,
                 alpha=0.0,
                 correlation=0.0,
@@ -80,7 +102,7 @@ class BetaCalculationBlock(BlockTemplate):
             market_returns = market_returns[-window:]
         
         if len(portfolio_returns) < 2:
-            return output_class(
+            return BetaCalculationOutputs(
                 beta=0.0,
                 alpha=0.0,
                 correlation=0.0,
@@ -99,10 +121,13 @@ class BetaCalculationBlock(BlockTemplate):
         
         # Calculate alpha from regression: R_portfolio = α + β × R_market + ε
         # α = R_portfolio_mean - β × R_market_mean
-        alpha = portfolio_mean - beta * market_mean
+        if config.enable_alpha:
+            alpha = portfolio_mean - beta * market_mean
+        else:
+            alpha = 0.0
         
         # Calculate correlation
-        if len(portfolio_returns) > 1:
+        if config.enable_correlation and len(portfolio_returns) > 1:
             correlation_matrix = np.corrcoef(portfolio_returns, market_returns)
             correlation = correlation_matrix[0, 1] if correlation_matrix.shape == (2, 2) else 0.0
         else:
@@ -110,9 +135,12 @@ class BetaCalculationBlock(BlockTemplate):
         
         # Calculate R-squared (coefficient of determination)
         # R² = correlation²
-        r_squared = correlation ** 2 if not np.isnan(correlation) else 0.0
+        if config.enable_r_squared:
+            r_squared = correlation ** 2 if not np.isnan(correlation) else 0.0
+        else:
+            r_squared = 0.0
         
-        return output_class(
+        return BetaCalculationOutputs(
             beta=float(beta),
             alpha=float(alpha),
             correlation=float(correlation),
@@ -133,17 +161,8 @@ class BetaCalculationBlock(BlockTemplate):
             "β < 1.0 is defensive (less volatile). Key measure of systematic risk in CAPM framework."
         )
     
-    def get_block_inputs(self) -> Type[BaseModel]:
-        class BetaCalculationInputs(BaseModel):
-            portfolio_returns: List[float]
-            market_returns: List[float]
-            window: int = 252
+    def get_block_inputs(self) -> Type[BetaCalculationInputs]:
         return BetaCalculationInputs
     
-    def get_block_outputs(self) -> Type[BaseModel]:
-        class BetaCalculationOutputs(BaseModel):
-            beta: float
-            alpha: float
-            correlation: float
-            r_squared: float
+    def get_block_outputs(self) -> Type[BetaCalculationOutputs]:
         return BetaCalculationOutputs

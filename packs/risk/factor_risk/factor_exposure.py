@@ -12,7 +12,10 @@ class FactorExposureOutputs(BaseModel):
     portfolio_weights: List[float]
     exposure_contributions: Dict[str, List[Dict[str, Any]]]
 
-class FactorExposureBlock(BlockTemplate[FactorExposureInputs, FactorExposureOutputs]):
+class FactorExposureConfig(BaseModel):
+    normalize_weights: bool = True
+
+class FactorExposureBlock(BlockTemplate[FactorExposureInputs, FactorExposureOutputs, FactorExposureConfig]):
     """
     Calculates portfolio factor exposures from uploaded betas/factor loadings and positions.
     
@@ -43,6 +46,12 @@ class FactorExposureBlock(BlockTemplate[FactorExposureInputs, FactorExposureOutp
     - Performance attribution: Explain returns through factor exposures
     """
     
+    def __init__(self):
+        super().__init__()
+    
+    def get_block_config(self) -> Type[FactorExposureConfig]:
+        return FactorExposureConfig
+    
     def execute(self, *args, **kwargs) -> FactorExposureOutputs:
         """
         Execute factor exposure calculation.
@@ -58,6 +67,7 @@ class FactorExposureBlock(BlockTemplate[FactorExposureInputs, FactorExposureOutp
         5. Return exposures and contributions
         """
         inputs = self._extract_inputs(*args, **kwargs)
+        config = self.get_config()
         
         positions = inputs.positions
         factor_loadings = inputs.factor_loadings
@@ -69,7 +79,10 @@ class FactorExposureBlock(BlockTemplate[FactorExposureInputs, FactorExposureOutp
         
         for position in positions:
             asset_value = position.get('value', position.get('base_currency_value', 0))
-            weight = asset_value / total_value if total_value > 0 else 0.0
+            if config.normalize_weights:
+                weight = asset_value / total_value if total_value > 0 else 0.0
+            else:
+                weight = asset_value
             weights.append(weight)
             asset_symbols.append(position.get('symbol', position.get('asset_id', '')))
         

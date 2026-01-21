@@ -12,7 +12,16 @@ class DataValidationOutputs(BaseModel):
     validated_data: Dict[str, Any]
     validation_results: Dict[str, Any]
 
-class DataValidationBlock(BlockTemplate[DataValidationInputs, DataValidationOutputs]):
+class DataValidationConfig(BaseModel):
+    enable_schema_check: bool = True
+    enable_duplicate_check: bool = True
+    enable_gap_check: bool = True
+    enable_price_validation: bool = True
+    enable_fx_validation: bool = True
+    enable_benchmark_validation: bool = True
+    data_gap_threshold_days: int = 2
+
+class DataValidationBlock(BlockTemplate[DataValidationInputs, DataValidationOutputs, DataValidationConfig]):
     """
     Validates data quality per validator catalogue with comprehensive checks.
     
@@ -36,6 +45,12 @@ class DataValidationBlock(BlockTemplate[DataValidationInputs, DataValidationOutp
     - P2 (Info): Informational messages (short positions, ECF boundaries)
     """
     
+    def __init__(self):
+        super().__init__()
+    
+    def get_block_config(self) -> Type[DataValidationConfig]:
+        return DataValidationConfig
+    
     def execute(self, *args, **kwargs) -> DataValidationOutputs:
         """
         Execute comprehensive data validation per validator catalogue.
@@ -52,6 +67,7 @@ class DataValidationBlock(BlockTemplate[DataValidationInputs, DataValidationOutp
         9. Aggregate all validation results
         """
         inputs = self._extract_inputs(*args, **kwargs)
+        config = self.get_config()
         raw_data = inputs.raw_data
         
         validation_results: Dict[str, Any] = {
@@ -69,18 +85,19 @@ class DataValidationBlock(BlockTemplate[DataValidationInputs, DataValidationOutp
             prices_df = pd.DataFrame(raw_data['prices'])
             
             # Schema check
-            required_cols = ['date', 'symbol', 'adj_close']
-            missing_cols = [col for col in required_cols if col not in prices_df.columns]
-            if missing_cols:
-                validation_results["errors"].append({
-                    "code": "422-SCHEMA_INCOMPATIBLE",
-                    "severity": "P0",
-                    "message": f"Missing required columns in prices: {missing_cols}",
-                    "data_type": "prices"
-                })
+            if config.enable_schema_check:
+                required_cols = ['date', 'symbol', 'adj_close']
+                missing_cols = [col for col in required_cols if col not in prices_df.columns]
+                if missing_cols:
+                    validation_results["errors"].append({
+                        "code": "422-SCHEMA_INCOMPATIBLE",
+                        "severity": "P0",
+                        "message": f"Missing required columns in prices: {missing_cols}",
+                        "data_type": "prices"
+                    })
             
             # Duplicate check
-            if 'date' in prices_df.columns and 'symbol' in prices_df.columns:
+            if config.enable_duplicate_check and 'date' in prices_df.columns and 'symbol' in prices_df.columns:
                 duplicates = prices_df.duplicated(subset=['date', 'symbol'], keep=False)
                 if duplicates.any():
                     validation_results["warnings"].append({
@@ -94,7 +111,7 @@ class DataValidationBlock(BlockTemplate[DataValidationInputs, DataValidationOutp
                     validated_data['prices'] = prices_df.to_dict('records')
             
             # Bad price check
-            if 'adj_close' in prices_df.columns:
+            if config.enable_price_validation and 'adj_close' in prices_df.columns:
                 bad_prices = (prices_df['adj_close'] <= 0) | prices_df['adj_close'].isna()
                 if bad_prices.any():
                     bad_count = bad_prices.sum()
@@ -107,21 +124,23 @@ class DataValidationBlock(BlockTemplate[DataValidationInputs, DataValidationOutp
                     })
             
             # Data gap check (simplified - would check for missing trading days)
-            if 'date' in prices_df.columns:
+            if config.enable_gap_check and 'date' in prices_df.columns:
                 prices_df['date'] = pd.to_datetime(prices_df['date'])
                 date_range = prices_df['date'].max() - prices_df['date'].min()
                 expected_days = date_range.days
                 actual_days = prices_df['date'].nunique()
                 if actual_days < expected_days * 0.8:  # Allow some missing days
-                    validation_results["warnings"].append({
-                        "code": "412-DATA_GAP",
-                        "severity": "P1",
-                        "message": f"Potential data gaps in prices: {actual_days} days vs expected ~{expected_days}",
-                        "data_type": "prices"
-                    })
+                    gap_threshold = config.data_gap_threshold_days
+                    if (expected_days - actual_days) > gap_threshold:
+                        validation_results["warnings"].append({
+                            "code": "412-DATA_GAP",
+                            "severity": "P1",
+                            "message": f"Potential data gaps in prices: {actual_days} days vs expected ~{expected_days}",
+                            "data_type": "prices"
+                        })
         
         # Validate FX rates
-        if 'fx_rates' in raw_data and raw_data['fx_rates']:
+        if config.enable_fx_validation and 'fx_rates' in raw_data and raw_data['fx_rates']:
             fx_df = pd.DataFrame(raw_data['fx_rates'])
             
             # Schema check
@@ -163,7 +182,7 @@ class DataValidationBlock(BlockTemplate[DataValidationInputs, DataValidationOutp
                     })
         
         # Validate benchmarks
-        if 'benchmarks' in raw_data and raw_data['benchmarks']:
+        if config.enable_benchmark_validation and 'benchmarks' in raw_data and raw_data['benchmarks']:
             benchmarks_df = pd.DataFrame(raw_data['benchmarks'])
             
             if 'date' in benchmarks_df.columns and 'total_return' in benchmarks_df.columns:

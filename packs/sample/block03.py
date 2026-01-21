@@ -1,12 +1,32 @@
 from template.block_template import BlockTemplate
-from typing import Any, Type
+from typing import Type
 from pydantic import BaseModel
 
-class Block03 (BlockTemplate):
-    def execute(self, inputs: BaseModel, *args, **kwargs) -> BaseModel:
+class Block03Inputs(BaseModel):
+    pass  # Add input fields as needed
+
+class Block03Outputs(BaseModel):
+    result: str
+
+class Block03Config(BaseModel):
+    enabled: bool = True
+
+class Block03(BlockTemplate[Block03Inputs, Block03Outputs, Block03Config]):
+    def __init__(self):
+        super().__init__()
+    
+    def get_block_config(self) -> Type[Block03Config]:
+        return Block03Config
+    
+    def execute(self, *args, **kwargs) -> Block03Outputs:
+        inputs = self._extract_inputs(*args, **kwargs)
+        config = self.get_config()
+        
+        if not config.enabled:
+            return Block03Outputs(result="Block03 disabled")
+        
         # Process inputs and return output
-        output_class = self.get_block_outputs()
-        return output_class(result="Block03 executed")
+        return Block03Outputs(result="Block03 executed")
     
     def get_block_name(self) -> str:
         return "Block03"
@@ -14,12 +34,8 @@ class Block03 (BlockTemplate):
     def get_block_description(self) -> str:
         return "Block03"
     
-    def get_block_inputs(self) -> Type[BaseModel]:
-        class Block03Inputs(BaseModel):
-            pass  # Add input fields as needed
+    def get_block_inputs(self) -> Type[Block03Inputs]:
         return Block03Inputs
     
-    def get_block_outputs(self) -> Type[BaseModel]:
-        class Block03Outputs(BaseModel):
-            result: str
+    def get_block_outputs(self) -> Type[Block03Outputs]:
         return Block03Outputs

@@ -16,7 +16,11 @@ class AlphaCalculationOutputs(BaseModel):
     active_return: float
     beta: float
 
-class AlphaCalculationBlock(BlockTemplate[AlphaCalculationInputs, AlphaCalculationOutputs]):
+class AlphaCalculationConfig(BaseModel):
+    beta_window: int = 252
+    annualization_factor: int = 252
+
+class AlphaCalculationBlock(BlockTemplate[AlphaCalculationInputs, AlphaCalculationOutputs, AlphaCalculationConfig]):
     """
     Calculates Jensen alpha vs benchmark using portfolio and benchmark returns with risk-free rate adjustment.
     
@@ -45,6 +49,12 @@ class AlphaCalculationBlock(BlockTemplate[AlphaCalculationInputs, AlphaCalculati
     - Alpha of zero: Portfolio performed as expected given its beta
     """
     
+    def __init__(self):
+        super().__init__()
+    
+    def get_block_config(self) -> Type[AlphaCalculationConfig]:
+        return AlphaCalculationConfig
+    
     def execute(self, *args, **kwargs) -> AlphaCalculationOutputs:
         """
         Execute Jensen alpha calculation with beta estimation.
@@ -60,11 +70,12 @@ class AlphaCalculationBlock(BlockTemplate[AlphaCalculationInputs, AlphaCalculati
         8. Return alpha, active return, and beta
         """
         inputs = self._extract_inputs(*args, **kwargs)
+        config = self.get_config()
         
         portfolio_returns = np.array(inputs.portfolio_returns) if inputs.portfolio_returns else np.array([])
         benchmark_returns = np.array(inputs.benchmark_returns) if inputs.benchmark_returns else np.array([])
         risk_free_rate = inputs.risk_free_rate
-        beta_window = inputs.beta_window
+        beta_window = config.beta_window if inputs.beta_window == 252 else inputs.beta_window  # Use input if different from default
         
         # Ensure arrays are aligned and same length
         min_length = min(len(portfolio_returns), len(benchmark_returns))
@@ -108,8 +119,8 @@ class AlphaCalculationBlock(BlockTemplate[AlphaCalculationInputs, AlphaCalculati
         # α = R_portfolio - (R_f + β × (R_benchmark - R_f))
         alpha_daily = portfolio_mean - (risk_free_rate + beta * (benchmark_mean - risk_free_rate))
         
-        # Annualize alpha (assuming daily returns, 252 trading days)
-        alpha_annual = alpha_daily * 252
+        # Annualize alpha (using config annualization factor)
+        alpha_annual = alpha_daily * config.annualization_factor
         
         return AlphaCalculationOutputs(
             alpha_value=float(alpha_annual),

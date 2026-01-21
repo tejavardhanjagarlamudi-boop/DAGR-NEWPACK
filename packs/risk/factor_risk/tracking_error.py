@@ -18,7 +18,12 @@ class TrackingErrorOutputs(BaseModel):
     idiosyncratic_percentage: float
     active_exposures: Dict[str, float]
 
-class TrackingErrorBlock(BlockTemplate[TrackingErrorInputs, TrackingErrorOutputs]):
+class TrackingErrorConfig(BaseModel):
+    enable_factor_risk: bool = True
+    enable_idiosyncratic_risk: bool = True
+    enable_breakdown_percentages: bool = True
+
+class TrackingErrorBlock(BlockTemplate[TrackingErrorInputs, TrackingErrorOutputs, TrackingErrorConfig]):
     """
     Calculates ex-ante tracking error with factor vs idiosyncratic risk breakdown.
     
@@ -52,6 +57,12 @@ class TrackingErrorBlock(BlockTemplate[TrackingErrorInputs, TrackingErrorOutputs
     - Idiosyncratic risk: Asset-specific risk (diversifiable)
     """
     
+    def __init__(self):
+        super().__init__()
+    
+    def get_block_config(self) -> Type[TrackingErrorConfig]:
+        return TrackingErrorConfig
+    
     def execute(self, *args, **kwargs) -> TrackingErrorOutputs:
         """
         Execute ex-ante tracking error calculation.
@@ -66,6 +77,7 @@ class TrackingErrorBlock(BlockTemplate[TrackingErrorInputs, TrackingErrorOutputs
         7. Return tracking error and risk decomposition
         """
         inputs = self._extract_inputs(*args, **kwargs)
+        config = self.get_config()
         
         factor_exposures_portfolio = inputs.factor_exposures_portfolio
         factor_exposures_benchmark = inputs.factor_exposures_benchmark
@@ -87,7 +99,7 @@ class TrackingErrorBlock(BlockTemplate[TrackingErrorInputs, TrackingErrorOutputs
         # σ_factor² = E_active^T × Σ_factor × E_active
         factor_risk_squared = 0.0
         
-        if factor_covariance and active_exposures:
+        if config.enable_factor_risk and factor_covariance and active_exposures:
             # Convert to numpy for matrix operations
             factor_list = sorted(all_factors)
             active_vector = np.array([active_exposures.get(f, 0.0) for f in factor_list])
@@ -116,7 +128,7 @@ class TrackingErrorBlock(BlockTemplate[TrackingErrorInputs, TrackingErrorOutputs
         # σ_idio² = Σ(w_i² × σ_idio_i²)
         idio_risk_squared = 0.0
         
-        if weights and idiosyncratic_variance:
+        if config.enable_idiosyncratic_risk and weights and idiosyncratic_variance:
             for i, weight in enumerate(weights):
                 if isinstance(idiosyncratic_variance, dict):
                     # Dict is typed as Dict[str, float], so use string key
@@ -137,8 +149,12 @@ class TrackingErrorBlock(BlockTemplate[TrackingErrorInputs, TrackingErrorOutputs
         idiosyncratic_risk = np.sqrt(idio_risk_squared) if idio_risk_squared > 0 else 0.0
         
         # Breakdown percentages
-        factor_pct = (factor_risk_squared / total_te_squared * 100) if total_te_squared > 0 else 0.0
-        idio_pct = (idio_risk_squared / total_te_squared * 100) if total_te_squared > 0 else 0.0
+        if config.enable_breakdown_percentages:
+            factor_pct = (factor_risk_squared / total_te_squared * 100) if total_te_squared > 0 else 0.0
+            idio_pct = (idio_risk_squared / total_te_squared * 100) if total_te_squared > 0 else 0.0
+        else:
+            factor_pct = 0.0
+            idio_pct = 0.0
         
         return TrackingErrorOutputs(
             tracking_error=float(tracking_error),

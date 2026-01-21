@@ -17,7 +17,15 @@ class ReturnsCalculationOutputs(BaseModel):
     twrr_returns: List[Dict[str, Any]]
     portfolio_returns: List[Dict[str, Any]]
 
-class ReturnsCalculationBlock(BlockTemplate[ReturnsCalculationInputs, ReturnsCalculationOutputs]):
+class ReturnsCalculationConfig(BaseModel):
+    enable_hpr: bool = True
+    enable_twrr: bool = True
+    enable_portfolio_weighted: bool = True
+    enable_period_returns: bool = True
+    ecf_boundary_window_minutes: int = 30
+    period_returns_enabled: List[str] = ["MTD", "YTD", "ITD"]
+
+class ReturnsCalculationBlock(BlockTemplate[ReturnsCalculationInputs, ReturnsCalculationOutputs, ReturnsCalculationConfig]):
     """
     Calculates absolute returns using Holding Period Return (HPR) and Time-Weighted Return (TWRR) methods.
     
@@ -45,6 +53,12 @@ class ReturnsCalculationBlock(BlockTemplate[ReturnsCalculationInputs, ReturnsCal
     - Boundary rule prevents double-counting of cash flows near period boundaries
     """
     
+    def __init__(self):
+        super().__init__()
+    
+    def get_block_config(self) -> Type[ReturnsCalculationConfig]:
+        return ReturnsCalculationConfig
+    
     def execute(self, *args, **kwargs) -> ReturnsCalculationOutputs:
         """
         Execute returns calculation with HPR and TWRR methods.
@@ -60,6 +74,7 @@ class ReturnsCalculationBlock(BlockTemplate[ReturnsCalculationInputs, ReturnsCal
         8. Return daily and period-based returns
         """
         inputs = self._extract_inputs(*args, **kwargs)
+        config = self.get_config()
         
         adjusted_prices = inputs.adjusted_prices
         positions = inputs.positions
@@ -84,30 +99,31 @@ class ReturnsCalculationBlock(BlockTemplate[ReturnsCalculationInputs, ReturnsCal
         portfolio_returns = []
         
         # Calculate asset-level HPR returns
-        for symbol, symbol_prices in prices_df.groupby('symbol'):
-            symbol_prices = symbol_prices.sort_values('date')
+        if config.enable_hpr:
+            for symbol, symbol_prices in prices_df.groupby('symbol'):
+                symbol_prices = symbol_prices.sort_values('date')
             
-            if 'adj_close' in symbol_prices.columns:
-                prices = symbol_prices['adj_close'].values
-                dates = symbol_prices['date'].values
-                
-                for i in range(1, len(prices)):
-                    prev_price = prices[i-1]
-                    curr_price = prices[i]
+                if 'adj_close' in symbol_prices.columns:
+                    prices = symbol_prices['adj_close'].values
+                    dates = symbol_prices['date'].values
                     
-                    if prev_price > 0:
-                        hpr = (curr_price - prev_price) / prev_price
-                        daily_returns.append({
-                            "date": str(dates[i]),
-                            "symbol": symbol,
-                            "return": float(hpr),
-                            "prev_price": float(prev_price),
-                            "curr_price": float(curr_price),
-                            "method": "HPR"
-                        })
-        
+                    for i in range(1, len(prices)):
+                        prev_price = prices[i-1]
+                        curr_price = prices[i]
+                        
+                        if prev_price > 0:
+                            hpr = (curr_price - prev_price) / prev_price
+                            daily_returns.append({
+                                "date": str(dates[i]),
+                                "symbol": symbol,
+                                "return": float(hpr),
+                                "prev_price": float(prev_price),
+                                "curr_price": float(curr_price),
+                                "method": "HPR"
+                            })
+            
         # Calculate portfolio-weighted returns
-        if positions and daily_returns:
+        if config.enable_portfolio_weighted and positions and daily_returns:
             returns_df = pd.DataFrame(daily_returns)
             returns_df['date'] = pd.to_datetime(returns_df['date'])
             
@@ -146,7 +162,7 @@ class ReturnsCalculationBlock(BlockTemplate[ReturnsCalculationInputs, ReturnsCal
         
         # Calculate TWRR with cash flow handling
         twrr_returns = []
-        if transactions and positions:
+        if config.enable_twrr and transactions and positions:
             # Identify external cash flows
             ecfs = []
             for txn in transactions:
@@ -203,7 +219,7 @@ class ReturnsCalculationBlock(BlockTemplate[ReturnsCalculationInputs, ReturnsCal
         
         # Calculate period returns (MTD, YTD, ITD)
         period_returns = {}
-        if portfolio_returns:
+        if config.enable_period_returns and portfolio_returns:
             returns_df = pd.DataFrame(portfolio_returns)
             returns_df['date'] = pd.to_datetime(returns_df['date'])
             
@@ -213,23 +229,26 @@ class ReturnsCalculationBlock(BlockTemplate[ReturnsCalculationInputs, ReturnsCal
                 month_start = pd.Timestamp(year=latest_date.year, month=latest_date.month, day=1)
                 
                 # YTD return
-                ytd_data = returns_df[returns_df['date'] >= year_start]
-                if len(ytd_data) > 0:
-                    ytd_returns = np.array(ytd_data['portfolio_return'].values)  # Convert once at input
-                    ytd_total = np.prod(1 + ytd_returns) - 1  # Keep as numpy during calculation
-                    period_returns['YTD'] = float(ytd_total)  # Convert to Python float only at output
+                if 'YTD' in config.period_returns_enabled:
+                    ytd_data = returns_df[returns_df['date'] >= year_start]
+                    if len(ytd_data) > 0:
+                        ytd_returns = np.array(ytd_data['portfolio_return'].values)  # Convert once at input
+                        ytd_total = np.prod(1 + ytd_returns) - 1  # Keep as numpy during calculation
+                        period_returns['YTD'] = float(ytd_total)  # Convert to Python float only at output
                 
                 # MTD return
-                mtd_data = returns_df[returns_df['date'] >= month_start]
-                if len(mtd_data) > 0:
-                    mtd_returns = np.array(mtd_data['portfolio_return'].values)  # Convert once at input
-                    mtd_total = np.prod(1 + mtd_returns) - 1  # Keep as numpy during calculation
-                    period_returns['MTD'] = float(mtd_total)  # Convert to Python float only at output
+                if 'MTD' in config.period_returns_enabled:
+                    mtd_data = returns_df[returns_df['date'] >= month_start]
+                    if len(mtd_data) > 0:
+                        mtd_returns = np.array(mtd_data['portfolio_return'].values)  # Convert once at input
+                        mtd_total = np.prod(1 + mtd_returns) - 1  # Keep as numpy during calculation
+                        period_returns['MTD'] = float(mtd_total)  # Convert to Python float only at output
                 
                 # ITD (Inception to Date) return
-                itd_returns = np.array(returns_df['portfolio_return'].values)  # Convert once at input
-                itd_total = np.prod(1 + itd_returns) - 1  # Keep as numpy during calculation
-                period_returns['ITD'] = float(itd_total)  # Convert to Python float only at output
+                if 'ITD' in config.period_returns_enabled:
+                    itd_returns = np.array(returns_df['portfolio_return'].values)  # Convert once at input
+                    itd_total = np.prod(1 + itd_returns) - 1  # Keep as numpy during calculation
+                    period_returns['ITD'] = float(itd_total)  # Convert to Python float only at output
         
         return ReturnsCalculationOutputs(
             daily_returns=daily_returns,

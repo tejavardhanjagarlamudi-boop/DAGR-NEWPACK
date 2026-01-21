@@ -10,8 +10,6 @@ class VaRHistoricalSimulationInputs(BaseModel):
     valuations: List[Dict[str, Any]] = []
     historical_prices: List[Dict[str, Any]]
     historical_fx: List[Dict[str, Any]] = []
-    lookback_window: int = 250
-    confidence_level: float = 0.95
 
 class VaRHistoricalSimulationOutputs(BaseModel):
     var_value: float
@@ -20,7 +18,15 @@ class VaRHistoricalSimulationOutputs(BaseModel):
     coverage_ratio: float
     lookback_days: int
 
-class VaRHistoricalSimulationBlock(BlockTemplate[VaRHistoricalSimulationInputs, VaRHistoricalSimulationOutputs]):
+class VaRHistoricalSimulationConfig(BaseModel):
+    lookback_window: int = 250
+    confidence_level: float = 0.95
+    min_lookback_days: int = 100
+    max_lookback_days: int = 1000
+    enable_backtesting: bool = True
+    backtesting_window_days: int = 30
+
+class VaRHistoricalSimulationBlock(BlockTemplate[VaRHistoricalSimulationInputs, VaRHistoricalSimulationOutputs, VaRHistoricalSimulationConfig]):
     """
     Calculates Value at Risk (VaR) using Historical Simulation method.
     
@@ -55,6 +61,12 @@ class VaRHistoricalSimulationBlock(BlockTemplate[VaRHistoricalSimulationInputs, 
     - Ideal coverage ratio = 1.0 (exactly as expected)
     """
     
+    def __init__(self):
+        super().__init__()
+    
+    def get_block_config(self) -> Type[VaRHistoricalSimulationConfig]:
+        return VaRHistoricalSimulationConfig
+    
     def execute(self, *args, **kwargs) -> VaRHistoricalSimulationOutputs:
         """
         Execute Historical Simulation VaR calculation.
@@ -69,12 +81,13 @@ class VaRHistoricalSimulationBlock(BlockTemplate[VaRHistoricalSimulationInputs, 
         7. Return VaR value and backtesting metrics
         """
         inputs = self._extract_inputs(*args, **kwargs)
+        config = self.get_config()
         
         weights = inputs.weights
         historical_prices = inputs.historical_prices
         historical_fx = inputs.historical_fx
-        lookback_window = inputs.lookback_window
-        confidence_level = inputs.confidence_level
+        lookback_window = max(config.min_lookback_days, min(config.max_lookback_days, config.lookback_window))
+        confidence_level = config.confidence_level
         
         if not weights or not historical_prices:
             return VaRHistoricalSimulationOutputs(
@@ -175,7 +188,7 @@ class VaRHistoricalSimulationBlock(BlockTemplate[VaRHistoricalSimulationInputs, 
             exceptions_30d = int(np.sum(recent_returns < -var_value))
         
         # Coverage ratio
-        expected_exceptions = 30 * (1 - confidence_level)
+        expected_exceptions = config.backtesting_window_days * (1 - confidence_level) if config.enable_backtesting else 0
         coverage_ratio = exceptions_30d / expected_exceptions if expected_exceptions > 0 else 1.0
         
         return VaRHistoricalSimulationOutputs(

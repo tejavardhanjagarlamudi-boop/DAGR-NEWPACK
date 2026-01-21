@@ -2,8 +2,21 @@ from template.block_template import BlockTemplate
 from typing import Type
 from pydantic import BaseModel
 
+class ExpectedReturnInputs(BaseModel):
+    risk_free_rate: float
+    beta: float
+    market_return: float
 
-class ExpectedReturnBlock(BlockTemplate):
+class ExpectedReturnOutputs(BaseModel):
+    expected_return_annual: float
+    expected_return_daily: float
+    expected_return_bps: float
+    expected_return_bps_daily: float
+
+class ExpectedReturnConfig(BaseModel):
+    trading_days_per_year: int = 252
+
+class ExpectedReturnBlock(BlockTemplate[ExpectedReturnInputs, ExpectedReturnOutputs, ExpectedReturnConfig]):
     """
     Calculates ex-ante expected return using the Capital Asset Pricing Model (CAPM).
     
@@ -32,7 +45,13 @@ class ExpectedReturnBlock(BlockTemplate):
     - Beta > 1.0 → Higher expected return than market (aggressive)
     """
     
-    def execute(self, inputs: BaseModel, *args, **kwargs) -> BaseModel:
+    def __init__(self):
+        super().__init__()
+    
+    def get_block_config(self) -> Type[ExpectedReturnConfig]:
+        return ExpectedReturnConfig
+    
+    def execute(self, *args, **kwargs) -> ExpectedReturnOutputs:
         """
         Execute CAPM expected return calculation.
         
@@ -43,25 +62,26 @@ class ExpectedReturnBlock(BlockTemplate):
         4. Convert to basis points (annual and daily)
         5. Return all formats
         """
-        output_class = self.get_block_outputs()
+        inputs = self._extract_inputs(*args, **kwargs)
+        config = self.get_config()
         
-        risk_free_rate = inputs.risk_free_rate if hasattr(inputs, 'risk_free_rate') else 0.0
-        beta = inputs.beta if hasattr(inputs, 'beta') else 1.0
-        market_return = inputs.market_return if hasattr(inputs, 'market_return') else 0.0
+        risk_free_rate = inputs.risk_free_rate
+        beta = inputs.beta
+        market_return = inputs.market_return
         
         # Calculate expected return using CAPM
         # E[R] = R_f + β × (E[R_m] - R_f)
         expected_return_annual = risk_free_rate + beta * (market_return - risk_free_rate)
         
-        # Convert to daily (assuming 252 trading days per year)
-        expected_return_daily = expected_return_annual / 252.0
+        # Convert to daily (using config trading days per year)
+        expected_return_daily = expected_return_annual / float(config.trading_days_per_year)
         
         # Convert to basis points
         # 1 basis point = 0.01% = 0.0001
         expected_return_bps = expected_return_annual * 10000
         expected_return_bps_daily = expected_return_daily * 10000
         
-        return output_class(
+        return ExpectedReturnOutputs(
             expected_return_annual=float(expected_return_annual),
             expected_return_daily=float(expected_return_daily),
             expected_return_bps=float(expected_return_bps),
@@ -82,17 +102,8 @@ class ExpectedReturnBlock(BlockTemplate):
             "systematic risk exposure. Used for forward-looking return expectations and portfolio optimization."
         )
     
-    def get_block_inputs(self) -> Type[BaseModel]:
-        class ExpectedReturnInputs(BaseModel):
-            risk_free_rate: float
-            beta: float
-            market_return: float
+    def get_block_inputs(self) -> Type[ExpectedReturnInputs]:
         return ExpectedReturnInputs
     
-    def get_block_outputs(self) -> Type[BaseModel]:
-        class ExpectedReturnOutputs(BaseModel):
-            expected_return_annual: float
-            expected_return_daily: float
-            expected_return_bps: float
-            expected_return_bps_daily: float
+    def get_block_outputs(self) -> Type[ExpectedReturnOutputs]:
         return ExpectedReturnOutputs

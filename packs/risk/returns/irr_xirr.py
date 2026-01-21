@@ -6,8 +6,25 @@ import pandas as pd
 from scipy.optimize import fsolve, newton
 from datetime import datetime, timedelta
 
+class IRRXIRRInputs(BaseModel):
+    cash_flows: List[float]
+    dates: List[str]
+    initial_value: float
 
-class IRRXIRRBlock(BlockTemplate):
+class IRRXIRROutputs(BaseModel):
+    irr_value: Optional[float] = None
+    xirr_value: Optional[float] = None
+    reason: Optional[str] = None
+
+class IRRXIRRConfig(BaseModel):
+    enable_irr: bool = True
+    enable_xirr: bool = True
+    max_iterations: int = 100
+    tolerance: float = 1e-10
+    initial_guess_min: float = -0.99
+    initial_guess_max: float = 0.99
+
+class IRRXIRRBlock(BlockTemplate[IRRXIRRInputs, IRRXIRROutputs, IRRXIRRConfig]):
     """
     Calculates Internal Rate of Return (IRR) and Extended IRR (XIRR) for cash-flow based returns.
     
@@ -38,7 +55,13 @@ class IRRXIRRBlock(BlockTemplate):
     - no_convergence: Solver fails to converge within iterations
     """
     
-    def execute(self, inputs: BaseModel, *args, **kwargs) -> BaseModel:
+    def __init__(self):
+        super().__init__()
+    
+    def get_block_config(self) -> Type[IRRXIRRConfig]:
+        return IRRXIRRConfig
+    
+    def execute(self, *args, **kwargs) -> IRRXIRROutputs:
         """
         Execute IRR/XIRR calculation with Newton-Raphson solver.
         
@@ -51,14 +74,15 @@ class IRRXIRRBlock(BlockTemplate):
         6. Validate solution
         7. Return IRR/XIRR value or null with reason
         """
-        output_class = self.get_block_outputs()
+        inputs = self._extract_inputs(*args, **kwargs)
+        config = self.get_config()
         
-        cash_flows = inputs.cash_flows if hasattr(inputs, 'cash_flows') else []
-        dates = inputs.dates if hasattr(inputs, 'dates') else []
-        initial_value = inputs.initial_value if hasattr(inputs, 'initial_value') else 0.0
+        cash_flows = inputs.cash_flows
+        dates = inputs.dates
+        initial_value = inputs.initial_value
         
         if not cash_flows or len(cash_flows) < 2:
-            return output_class(
+            return IRRXIRROutputs(
                 irr_value=None,
                 xirr_value=None,
                 reason="insufficient_flows"
@@ -72,7 +96,7 @@ class IRRXIRRBlock(BlockTemplate):
         negative_flows = np.sum(cash_flows_array < 0)
         
         if positive_flows == 0 or negative_flows == 0:
-            return output_class(
+            return IRRXIRROutputs(
                 irr_value=None,
                 xirr_value=None,
                 reason="insufficient_flows"
@@ -82,45 +106,46 @@ class IRRXIRRBlock(BlockTemplate):
         irr_value = None
         irr_reason = None
         
-        try:
-            def npv_irr(rate):
-                """NPV function for IRR (equal periods)."""
-                periods = np.arange(len(cash_flows_array))
-                return np.sum(cash_flows_array / ((1 + rate) ** periods))
-            
-            # Try Newton-Raphson
+        if config.enable_irr:
             try:
-                irr_value = newton(npv_irr, 0.0, maxiter=100, tol=1e-10)
-            except:
-                # Try bracketed method
+                def npv_irr(rate):
+                    """NPV function for IRR (equal periods)."""
+                    periods = np.arange(len(cash_flows_array))
+                    return np.sum(cash_flows_array / ((1 + rate) ** periods))
+                
+                # Try Newton-Raphson
                 try:
-                    # Find bracket
-                    for guess in np.linspace(-0.99, 0.99, 100):
-                        try:
-                            irr_value = fsolve(npv_irr, guess, xtol=1e-10)[0]
-                            if abs(npv_irr(irr_value)) < 1e-10:
-                                break
-                        except:
-                            continue
+                    irr_value = newton(npv_irr, 0.0, maxiter=config.max_iterations, tol=config.tolerance)
                 except:
-                    irr_reason = "no_convergence"
-            
-            # Validate solution
-            if irr_value is not None:
-                if abs(npv_irr(irr_value)) > 1e-6:
-                    irr_reason = "no_convergence"
-                    irr_value = None
-                elif irr_value < -1.0 or irr_value > 10.0:
-                    irr_reason = "multiple_roots"
-                    irr_value = None
-        except Exception as e:
-            irr_reason = "no_convergence"
+                    # Try bracketed method
+                    try:
+                        # Find bracket
+                        for guess in np.linspace(config.initial_guess_min, config.initial_guess_max, 100):
+                            try:
+                                irr_value = fsolve(npv_irr, guess, xtol=config.tolerance)[0]
+                                if abs(npv_irr(irr_value)) < config.tolerance:
+                                    break
+                            except:
+                                continue
+                    except:
+                        irr_reason = "no_convergence"
+                
+                # Validate solution
+                if irr_value is not None:
+                    if abs(npv_irr(irr_value)) > config.tolerance * 1000:  # Allow some margin
+                        irr_reason = "no_convergence"
+                        irr_value = None
+                    elif irr_value < -1.0 or irr_value > 10.0:
+                        irr_reason = "multiple_roots"
+                        irr_value = None
+            except Exception as e:
+                irr_reason = "no_convergence"
         
         # Calculate XIRR (irregular intervals)
         xirr_value = None
         xirr_reason = None
         
-        if dates and len(dates) == len(cash_flows):
+        if config.enable_xirr and dates and len(dates) == len(cash_flows):
             try:
                 # Convert dates to datetime
                 date_objects = [pd.to_datetime(d) for d in dates]
@@ -135,14 +160,14 @@ class IRRXIRRBlock(BlockTemplate):
                 
                 # Try Newton-Raphson
                 try:
-                    xirr_value = newton(npv_xirr, 0.0, maxiter=100, tol=1e-10)
+                    xirr_value = newton(npv_xirr, 0.0, maxiter=config.max_iterations, tol=config.tolerance)
                 except:
                     # Try bracketed method
                     try:
-                        for guess in np.linspace(-0.99, 0.99, 100):
+                        for guess in np.linspace(config.initial_guess_min, config.initial_guess_max, 100):
                             try:
-                                xirr_value = fsolve(npv_xirr, guess, xtol=1e-10)[0]
-                                if abs(npv_xirr(xirr_value)) < 1e-10:
+                                xirr_value = fsolve(npv_xirr, guess, xtol=config.tolerance)[0]
+                                if abs(npv_xirr(xirr_value)) < config.tolerance:
                                     break
                             except:
                                 continue
@@ -151,7 +176,7 @@ class IRRXIRRBlock(BlockTemplate):
                 
                 # Validate solution
                 if xirr_value is not None:
-                    if abs(npv_xirr(xirr_value)) > 1e-6:
+                    if abs(npv_xirr(xirr_value)) > config.tolerance * 1000:  # Allow some margin
                         xirr_reason = "no_convergence"
                         xirr_value = None
                     elif xirr_value < -1.0 or xirr_value > 10.0:
@@ -165,7 +190,7 @@ class IRRXIRRBlock(BlockTemplate):
         if irr_value is None and xirr_value is None:
             reason = irr_reason or xirr_reason or "insufficient_flows"
         
-        return output_class(
+        return IRRXIRROutputs(
             irr_value=float(irr_value) if irr_value is not None else None,
             xirr_value=float(xirr_value) if xirr_value is not None else None,
             reason=reason
@@ -184,16 +209,8 @@ class IRRXIRRBlock(BlockTemplate):
             "no_convergence (solver fails). Validates solutions and ensures reasonable rate bounds."
         )
     
-    def get_block_inputs(self) -> Type[BaseModel]:
-        class IRRXIRRInputs(BaseModel):
-            cash_flows: List[float]
-            dates: List[str]
-            initial_value: float
+    def get_block_inputs(self) -> Type[IRRXIRRInputs]:
         return IRRXIRRInputs
     
-    def get_block_outputs(self) -> Type[BaseModel]:
-        class IRRXIRROutputs(BaseModel):
-            irr_value: Optional[float] = None
-            xirr_value: Optional[float] = None
-            reason: Optional[str] = None
+    def get_block_outputs(self) -> Type[IRRXIRROutputs]:
         return IRRXIRROutputs

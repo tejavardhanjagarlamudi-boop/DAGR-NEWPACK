@@ -5,8 +5,9 @@ from pydantic import BaseModel
 # Type variables for generic block template
 InputType = TypeVar('InputType', bound=BaseModel)
 OutputType = TypeVar('OutputType', bound=BaseModel)
+ConfigType = TypeVar('ConfigType', bound=BaseModel)
 
-class BlockTemplate(ABC, Generic[InputType, OutputType]):
+class BlockTemplate(ABC, Generic[InputType, OutputType, ConfigType]):
     """
     Abstract base class for all blocks.
     
@@ -16,11 +17,29 @@ class BlockTemplate(ABC, Generic[InputType, OutputType]):
     - get_block_description - The get_block_description method is used to get the description of the block.
     - get_block_inputs - The get_block_inputs method is used to get the inputs of the block. It must return a BaseModel class (Type[BaseModel]).
     - get_block_outputs - The get_block_outputs method is used to get the outputs of the block. It must return a BaseModel class (Type[BaseModel]).
+    - get_block_config - The get_block_config method is used to get the configuration model class for the block. It must return a BaseModel class (Type[BaseModel]).
     
     Blocks should be defined with generic type parameters:
-    class MyBlock(BlockTemplate[MyInputs, MyOutputs]):
+    class MyBlock(BlockTemplate[MyInputs, MyOutputs, MyConfig]):
         ...
     """
+    
+    def __init__(self):
+        """Initialize block with default configuration."""
+        self._config: ConfigType = cast(ConfigType, self.get_block_config()())
+    
+    @abstractmethod
+    def get_block_config(self) -> Type[ConfigType]:
+        """Returns the configuration model class for this block."""
+        raise NotImplementedError("get_block_config must be implemented")
+    
+    def get_config(self) -> ConfigType:
+        """Retrieves the current block configuration."""
+        return self._config
+    
+    def set_config(self, config: ConfigType):
+        """Updates the block configuration."""
+        self._config = config
 
     def _extract_inputs(self, *args, **kwargs) -> InputType:
         """

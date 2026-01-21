@@ -11,7 +11,18 @@ class DataProfilingOutputs(BaseModel):
     quality_metrics: Dict[str, Any]
     outlier_flags: List[Dict[str, Any]]
 
-class DataProfilingBlock(BlockTemplate[DataProfilingInputs, DataProfilingOutputs]):
+class DataProfilingConfig(BaseModel):
+    enable_quality_metrics: bool = True
+    enable_outlier_detection: bool = True
+    enable_completeness: bool = True
+    enable_accuracy: bool = True
+    enable_uniqueness: bool = True
+    outlier_iqr_enabled: bool = True
+    outlier_zscore_enabled: bool = True
+    zscore_threshold: float = 3.0
+    iqr_multiplier: float = 1.5
+
+class DataProfilingBlock(BlockTemplate[DataProfilingInputs, DataProfilingOutputs, DataProfilingConfig]):
     """
     Profiles data for quality metrics and identifies outliers.
     
@@ -33,6 +44,12 @@ class DataProfilingBlock(BlockTemplate[DataProfilingInputs, DataProfilingOutputs
     - Domain-specific outlier rules (e.g., extreme price movements)
     """
     
+    def __init__(self):
+        super().__init__()
+    
+    def get_block_config(self) -> Type[DataProfilingConfig]:
+        return DataProfilingConfig
+    
     def execute(self, *args, **kwargs) -> DataProfilingOutputs:
         """
         Execute data profiling to generate quality metrics and identify outliers.
@@ -45,6 +62,7 @@ class DataProfilingBlock(BlockTemplate[DataProfilingInputs, DataProfilingOutputs
         5. Generate outlier flags with severity levels
         """
         inputs = self._extract_inputs(*args, **kwargs)
+        config = self.get_config()
         validated_data = inputs.validated_data
         
         quality_metrics = {}
@@ -55,43 +73,48 @@ class DataProfilingBlock(BlockTemplate[DataProfilingInputs, DataProfilingOutputs
             prices_df = pd.DataFrame(validated_data['prices'])
             
             # Completeness
-            completeness = {}
-            for col in prices_df.columns:
-                non_null_count = prices_df[col].notna().sum()
-                total_count = len(prices_df)
-                completeness[col] = (non_null_count / total_count * 100) if total_count > 0 else 0.0
+            if config.enable_quality_metrics and config.enable_completeness:
+                completeness = {}
+                for col in prices_df.columns:
+                    non_null_count = prices_df[col].notna().sum()
+                    total_count = len(prices_df)
+                    completeness[col] = (non_null_count / total_count * 100) if total_count > 0 else 0.0
+            else:
+                completeness = {}
             
             # Accuracy (check for reasonable price ranges)
             accuracy_score = 1.0
-            if 'adj_close' in prices_df.columns:
+            if config.enable_quality_metrics and config.enable_accuracy and 'adj_close' in prices_df.columns:
                 prices_series = prices_df['adj_close'].dropna()
                 if len(prices_series) > 0:
                     # Check for prices in reasonable range (e.g., > 0 and < 1e6)
                     valid_prices = ((prices_series > 0) & (prices_series < 1e6)).sum()
                     accuracy_score = valid_prices / len(prices_series) if len(prices_series) > 0 else 0.0
             
-            quality_metrics['prices'] = {
-                "completeness": completeness,
-                "accuracy": accuracy_score,
-                "total_records": len(prices_df),
-                "date_range": {
-                    "start": str(prices_df['date'].min()) if 'date' in prices_df.columns else None,
-                    "end": str(prices_df['date'].max()) if 'date' in prices_df.columns else None
+            if config.enable_quality_metrics:
+                quality_metrics['prices'] = {
+                    "completeness": completeness,
+                    "accuracy": accuracy_score,
+                    "total_records": len(prices_df),
+                    "date_range": {
+                        "start": str(prices_df['date'].min()) if 'date' in prices_df.columns else None,
+                        "end": str(prices_df['date'].max()) if 'date' in prices_df.columns else None
+                    }
                 }
-            }
             
             # Outlier detection for prices
-            if 'adj_close' in prices_df.columns:
+            if config.enable_outlier_detection and 'adj_close' in prices_df.columns:
                 prices_series = prices_df['adj_close'].dropna()
                 if len(prices_series) > 0:
                     # IQR method
-                    Q1 = prices_series.quantile(0.25)
-                    Q3 = prices_series.quantile(0.75)
-                    IQR = Q3 - Q1
-                    lower_bound = Q1 - 1.5 * IQR
-                    upper_bound = Q3 + 1.5 * IQR
-                    
-                    outliers = prices_series[(prices_series < lower_bound) | (prices_series > upper_bound)]
+                    if config.outlier_iqr_enabled:
+                        Q1 = prices_series.quantile(0.25)
+                        Q3 = prices_series.quantile(0.75)
+                        IQR = Q3 - Q1
+                        lower_bound = Q1 - config.iqr_multiplier * IQR
+                        upper_bound = Q3 + config.iqr_multiplier * IQR
+                        
+                        outliers = prices_series[(prices_series < lower_bound) | (prices_series > upper_bound)]
                     for idx, value in outliers.items():
                         # Convert index to int, handling various types safely
                         if isinstance(idx, (int, np.integer)):
@@ -117,12 +140,13 @@ class DataProfilingBlock(BlockTemplate[DataProfilingInputs, DataProfilingOutputs
                             "value": float(value),
                             "method": "IQR",
                             "severity": "P2",
-                            "record_index": record_idx
-                        })
+                                "record_index": record_idx
+                            })
                     
                     # Z-score method
-                    z_scores = np.abs((prices_series - prices_series.mean()) / prices_series.std())
-                    z_outliers = prices_series[z_scores > 3]
+                    if config.outlier_zscore_enabled:
+                        z_scores = np.abs((prices_series - prices_series.mean()) / prices_series.std())
+                        z_outliers = prices_series[z_scores > config.zscore_threshold]
                     for idx, value in z_outliers.items():
                         # Convert index to int, handling various types safely
                         if isinstance(idx, (int, np.integer)):
@@ -148,11 +172,11 @@ class DataProfilingBlock(BlockTemplate[DataProfilingInputs, DataProfilingOutputs
                             "value": float(value),
                             "method": "Z-score",
                             "severity": "P2",
-                            "record_index": record_idx
-                        })
+                                "record_index": record_idx
+                            })
         
         # Profile FX rates
-        if 'fx_rates' in validated_data and validated_data['fx_rates']:
+        if config.enable_quality_metrics and 'fx_rates' in validated_data and validated_data['fx_rates']:
             fx_df = pd.DataFrame(validated_data['fx_rates'])
             
             completeness = {}
@@ -161,6 +185,15 @@ class DataProfilingBlock(BlockTemplate[DataProfilingInputs, DataProfilingOutputs
                 total_count = len(fx_df)
                 completeness[col] = (non_null_count / total_count * 100) if total_count > 0 else 0.0
             
+            if config.enable_completeness:
+                completeness = {}
+                for col in fx_df.columns:
+                    non_null_count = fx_df[col].notna().sum()
+                    total_count = len(fx_df)
+                    completeness[col] = (non_null_count / total_count * 100) if total_count > 0 else 0.0
+            else:
+                completeness = {}
+            
             quality_metrics['fx_rates'] = {
                 "completeness": completeness,
                 "total_records": len(fx_df),
@@ -168,14 +201,17 @@ class DataProfilingBlock(BlockTemplate[DataProfilingInputs, DataProfilingOutputs
             }
         
         # Profile positions
-        if 'positions' in validated_data and validated_data['positions']:
+        if config.enable_quality_metrics and 'positions' in validated_data and validated_data['positions']:
             positions_df = pd.DataFrame(validated_data['positions'])
             
-            completeness = {}
-            for col in positions_df.columns:
-                non_null_count = positions_df[col].notna().sum()
-                total_count = len(positions_df)
-                completeness[col] = (non_null_count / total_count * 100) if total_count > 0 else 0.0
+            if config.enable_completeness:
+                completeness = {}
+                for col in positions_df.columns:
+                    non_null_count = positions_df[col].notna().sum()
+                    total_count = len(positions_df)
+                    completeness[col] = (non_null_count / total_count * 100) if total_count > 0 else 0.0
+            else:
+                completeness = {}
             
             quality_metrics['positions'] = {
                 "completeness": completeness,

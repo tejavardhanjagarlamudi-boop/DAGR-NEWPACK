@@ -4,8 +4,22 @@ from pydantic import BaseModel
 import numpy as np
 import pandas as pd
 
+class CAGRInputs(BaseModel):
+    returns_series: List[float] = []
+    start_value: float = 0.0
+    end_value: float = 0.0
+    values: List[float] = []
+    dates: List[str] = []
+    period: float = 1.0  # Number of years
 
-class CAGRBlock(BlockTemplate):
+class CAGROutputs(BaseModel):
+    cagr_value: float
+
+class CAGRConfig(BaseModel):
+    trading_days_per_year: int = 252
+    calendar_days_per_year: float = 365.25
+
+class CAGRBlock(BlockTemplate[CAGRInputs, CAGROutputs, CAGRConfig]):
     """
     Calculates Compound Annual Growth Rate (CAGR) from returns series or value endpoints.
     
@@ -28,7 +42,13 @@ class CAGRBlock(BlockTemplate):
     - Returns percentage value (e.g., 10.5 for 10.5% CAGR)
     """
     
-    def execute(self, inputs: BaseModel, *args, **kwargs) -> BaseModel:
+    def __init__(self):
+        super().__init__()
+    
+    def get_block_config(self) -> Type[CAGRConfig]:
+        return CAGRConfig
+    
+    def execute(self, *args, **kwargs) -> CAGROutputs:
         """
         Execute CAGR calculation from returns or values.
         
@@ -44,22 +64,23 @@ class CAGRBlock(BlockTemplate):
            c. Calculate CAGR: ((V_end / V_start)^(1/n) - 1) × 100
         4. Return CAGR value
         """
-        output_class = self.get_block_outputs()
+        inputs = self._extract_inputs(*args, **kwargs)
+        config = self.get_config()
         
         # Method 1: From returns series
-        if hasattr(inputs, 'returns_series') and inputs.returns_series:
+        if inputs.returns_series:
             returns_array = np.array(inputs.returns_series)
             
             # Calculate total return
             r_total = np.prod(1 + returns_array) - 1
             
             # Determine number of years
-            period = inputs.period if hasattr(inputs, 'period') else 1.0
+            period = inputs.period
             
             # If period not provided, estimate from return count (assuming daily)
             if period == 1.0 and len(returns_array) > 0:
-                # Assume daily returns, 252 trading days per year
-                n_years = len(returns_array) / 252.0
+                # Assume daily returns, use config trading days per year
+                n_years = len(returns_array) / float(config.trading_days_per_year)
             else:
                 n_years = period
             
@@ -70,10 +91,10 @@ class CAGRBlock(BlockTemplate):
                 cagr = 0.0
         
         # Method 2: From value endpoints
-        elif hasattr(inputs, 'start_value') and hasattr(inputs, 'end_value'):
+        elif inputs.start_value != 0.0 or inputs.end_value != 0.0:
             start_value = inputs.start_value
             end_value = inputs.end_value
-            period = inputs.period if hasattr(inputs, 'period') else 1.0
+            period = inputs.period
             
             if start_value > 0 and period > 0:
                 cagr = ((end_value / start_value) ** (1 / period) - 1) * 100
@@ -81,7 +102,7 @@ class CAGRBlock(BlockTemplate):
                 cagr = 0.0
         
         # Method 3: From dates and values
-        elif hasattr(inputs, 'values') and hasattr(inputs, 'dates'):
+        elif inputs.values and inputs.dates:
             values = inputs.values
             dates = inputs.dates
             
@@ -94,9 +115,9 @@ class CAGRBlock(BlockTemplate):
                     start_date = pd.to_datetime(dates[0])
                     end_date = pd.to_datetime(dates[-1])
                     days_diff = (end_date - start_date).days
-                    n_years = days_diff / 365.25
+                    n_years = days_diff / config.calendar_days_per_year
                 except:
-                    n_years = inputs.period if hasattr(inputs, 'period') else 1.0
+                    n_years = inputs.period
                 
                 if start_value > 0 and n_years > 0:
                     cagr = ((end_value / start_value) ** (1 / n_years) - 1) * 100
@@ -107,7 +128,7 @@ class CAGRBlock(BlockTemplate):
         else:
             cagr = 0.0
         
-        return output_class(cagr_value=float(cagr))
+        return CAGROutputs(cagr_value=float(cagr))
     
     def get_block_name(self) -> str:
         return "CAGRBlock"
@@ -122,17 +143,8 @@ class CAGRBlock(BlockTemplate):
             "Returns percentage value representing the mean annual growth rate over the specified period."
         )
     
-    def get_block_inputs(self) -> Type[BaseModel]:
-        class CAGRInputs(BaseModel):
-            returns_series: List[float] = []
-            start_value: float = 0.0
-            end_value: float = 0.0
-            values: List[float] = []
-            dates: List[str] = []
-            period: float = 1.0  # Number of years
+    def get_block_inputs(self) -> Type[CAGRInputs]:
         return CAGRInputs
     
-    def get_block_outputs(self) -> Type[BaseModel]:
-        class CAGROutputs(BaseModel):
-            cagr_value: float
+    def get_block_outputs(self) -> Type[CAGROutputs]:
         return CAGROutputs

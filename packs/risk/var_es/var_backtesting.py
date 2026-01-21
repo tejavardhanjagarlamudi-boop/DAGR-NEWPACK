@@ -7,7 +7,6 @@ from scipy.stats import chi2
 class VaRBacktestingInputs(BaseModel):
     var_series: List[float]
     actual_returns: List[float]
-    confidence_level: float = 0.95
 
 class VaRBacktestingOutputs(BaseModel):
     coverage_ratio: float
@@ -17,7 +16,12 @@ class VaRBacktestingOutputs(BaseModel):
     kupiec_p_value: float
     expected_exceptions: float
 
-class VaRBacktestingBlock(BlockTemplate[VaRBacktestingInputs, VaRBacktestingOutputs]):
+class VaRBacktestingConfig(BaseModel):
+    confidence_level: float = 0.95
+    warning_band_lower_multiplier: float = 0.5
+    warning_band_upper_multiplier: float = 1.5
+
+class VaRBacktestingBlock(BlockTemplate[VaRBacktestingInputs, VaRBacktestingOutputs, VaRBacktestingConfig]):
     """
     Performs Kupiec backtesting for VaR to validate model accuracy.
     
@@ -48,6 +52,12 @@ class VaRBacktestingBlock(BlockTemplate[VaRBacktestingInputs, VaRBacktestingOutp
        Warns when exceptions are outside acceptable range
     """
     
+    def __init__(self):
+        super().__init__()
+    
+    def get_block_config(self) -> Type[VaRBacktestingConfig]:
+        return VaRBacktestingConfig
+    
     def execute(self, *args, **kwargs) -> VaRBacktestingOutputs:
         """
         Execute Kupiec backtesting for VaR.
@@ -63,10 +73,11 @@ class VaRBacktestingBlock(BlockTemplate[VaRBacktestingInputs, VaRBacktestingOutp
         8. Return backtesting results
         """
         inputs = self._extract_inputs(*args, **kwargs)
+        config = self.get_config()
         
         var_series = np.array(inputs.var_series) if inputs.var_series else np.array([])
         actual_returns = np.array(inputs.actual_returns) if inputs.actual_returns else np.array([])
-        confidence_level = inputs.confidence_level
+        confidence_level = config.confidence_level
         
         if len(var_series) == 0 or len(actual_returns) == 0:
             return VaRBacktestingOutputs(
@@ -129,9 +140,9 @@ class VaRBacktestingBlock(BlockTemplate[VaRBacktestingInputs, VaRBacktestingOutp
             p_value = 1.0
         
         # Warning threshold
-        # VAR_COVERAGE_WARN if coverage ∉ [0.5×E[N], 1.5×E[N]]
-        warning_band_lower = 0.5 * expected_exceptions
-        warning_band_upper = 1.5 * expected_exceptions
+        # VAR_COVERAGE_WARN if coverage ∉ [lower_multiplier×E[N], upper_multiplier×E[N]]
+        warning_band_lower = config.warning_band_lower_multiplier * expected_exceptions
+        warning_band_upper = config.warning_band_upper_multiplier * expected_exceptions
         var_coverage_warn = not (warning_band_lower <= exceptions_count <= warning_band_upper)
         
         return VaRBacktestingOutputs(

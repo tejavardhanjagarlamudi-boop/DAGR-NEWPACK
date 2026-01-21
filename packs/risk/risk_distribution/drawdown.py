@@ -16,7 +16,12 @@ class DrawdownOutputs(BaseModel):
     peak_value: float
     trough_value: float
 
-class DrawdownBlock(BlockTemplate[DrawdownInputs, DrawdownOutputs]):
+class DrawdownConfig(BaseModel):
+    enable_max_drawdown: bool = True
+    enable_drawdown_series: bool = True
+    enable_drawdown_duration: bool = True
+
+class DrawdownBlock(BlockTemplate[DrawdownInputs, DrawdownOutputs, DrawdownConfig]):
     """
     Calculates maximum drawdown and drawdown series from returns or cumulative returns.
     
@@ -47,6 +52,12 @@ class DrawdownBlock(BlockTemplate[DrawdownInputs, DrawdownOutputs]):
     - Longer drawdown durations indicate slower recovery
     """
     
+    def __init__(self):
+        super().__init__()
+    
+    def get_block_config(self) -> Type[DrawdownConfig]:
+        return DrawdownConfig
+    
     def execute(self, *args, **kwargs) -> DrawdownOutputs:
         """
         Execute drawdown calculation from returns or cumulative returns.
@@ -61,6 +72,7 @@ class DrawdownBlock(BlockTemplate[DrawdownInputs, DrawdownOutputs]):
         7. Return drawdown metrics
         """
         inputs = self._extract_inputs(*args, **kwargs)
+        config = self.get_config()
         
         # Determine input type and calculate cumulative returns
         cumulative: np.ndarray
@@ -95,21 +107,28 @@ class DrawdownBlock(BlockTemplate[DrawdownInputs, DrawdownOutputs]):
         
         # Calculate drawdown series
         # DD(t) = (V_cum(t) - V_peak(t)) / V_peak(t)
-        drawdown = (cumulative - running_max) / running_max
+        if config.enable_drawdown_series:
+            drawdown = (cumulative - running_max) / running_max
+        else:
+            drawdown = np.zeros_like(cumulative)
         
         # Maximum drawdown (most negative value)
-        max_drawdown = float(np.min(drawdown))
-        
-        # Find peak and trough values
-        max_dd_idx = int(np.argmin(drawdown))
-        peak_value = float(running_max[max_dd_idx])
-        trough_value = float(cumulative[max_dd_idx])
+        if config.enable_max_drawdown:
+            max_drawdown = float(np.min(drawdown))
+            # Find peak and trough values
+            max_dd_idx = int(np.argmin(drawdown))
+            peak_value = float(running_max[max_dd_idx])
+            trough_value = float(cumulative[max_dd_idx])
+        else:
+            max_drawdown = 0.0
+            peak_value = float(np.max(cumulative)) if len(cumulative) > 0 else 0.0
+            trough_value = float(np.min(cumulative)) if len(cumulative) > 0 else 0.0
+            max_dd_idx = 0
         
         # Calculate drawdown duration
-        # Find when recovery occurs (drawdown returns to 0 or above)
         drawdown_duration = 0
-        if max_dd_idx < len(drawdown):
-            # Look forward from max drawdown point
+        if config.enable_drawdown_duration and max_dd_idx < len(drawdown):
+            # Find when recovery occurs (drawdown returns to 0 or above)
             recovery_idx: int | None = None
             for i in range(max_dd_idx + 1, len(drawdown)):
                 if drawdown[i] >= 0:
@@ -122,9 +141,11 @@ class DrawdownBlock(BlockTemplate[DrawdownInputs, DrawdownOutputs]):
                 # No recovery found in data
                 drawdown_duration = int(len(drawdown) - max_dd_idx)  # Convert at output boundary
         
+        drawdown_series_list = [float(d) for d in drawdown] if config.enable_drawdown_series else []
+        
         return DrawdownOutputs(
             max_drawdown=float(max_drawdown),
-            drawdown_series=[float(d) for d in drawdown],
+            drawdown_series=drawdown_series_list,
             drawdown_duration=int(drawdown_duration),
             peak_value=float(peak_value),
             trough_value=float(trough_value)
