@@ -4,8 +4,19 @@ from pydantic import BaseModel
 import numpy as np
 import pandas as pd
 
+class DrawdownInputs(BaseModel):
+    returns_series: List[float] = []
+    cumulative_returns: List[float] = []
+    initial_value: float = 1.0
 
-class DrawdownBlock(BlockTemplate):
+class DrawdownOutputs(BaseModel):
+    max_drawdown: float
+    drawdown_series: List[float]
+    drawdown_duration: int
+    peak_value: float
+    trough_value: float
+
+class DrawdownBlock(BlockTemplate[DrawdownInputs, DrawdownOutputs]):
     """
     Calculates maximum drawdown and drawdown series from returns or cumulative returns.
     
@@ -36,7 +47,7 @@ class DrawdownBlock(BlockTemplate):
     - Longer drawdown durations indicate slower recovery
     """
     
-    def execute(self, inputs: BaseModel, *args, **kwargs) -> BaseModel:
+    def execute(self, *args, **kwargs) -> DrawdownOutputs:
         """
         Execute drawdown calculation from returns or cumulative returns.
         
@@ -49,20 +60,21 @@ class DrawdownBlock(BlockTemplate):
         6. Calculate drawdown duration
         7. Return drawdown metrics
         """
-        output_class = self.get_block_outputs()
+        inputs = self._extract_inputs(*args, **kwargs)
         
         # Determine input type and calculate cumulative returns
-        if hasattr(inputs, 'returns_series') and inputs.returns_series:
+        cumulative: np.ndarray
+        if inputs.returns_series:
             returns = np.array(inputs.returns_series)
-            initial_value = inputs.initial_value if hasattr(inputs, 'initial_value') else 1.0
+            initial_value = inputs.initial_value
             
             # Calculate cumulative returns
-            cumulative = [initial_value]
+            cumulative_list = [initial_value]
             for r in returns:
-                cumulative.append(cumulative[-1] * (1 + r))
-            cumulative = np.array(cumulative[1:])  # Remove initial value
+                cumulative_list.append(cumulative_list[-1] * (1 + r))
+            cumulative = np.array(cumulative_list[1:])  # Remove initial value
         
-        elif hasattr(inputs, 'cumulative_returns') and inputs.cumulative_returns:
+        elif inputs.cumulative_returns:
             cumulative = np.array(inputs.cumulative_returns)
             if len(cumulative) == 0:
                 cumulative = np.array([1.0])
@@ -70,7 +82,7 @@ class DrawdownBlock(BlockTemplate):
             cumulative = np.array([1.0])
         
         if len(cumulative) == 0:
-            return output_class(
+            return DrawdownOutputs(
                 max_drawdown=0.0,
                 drawdown_series=[],
                 drawdown_duration=0,
@@ -89,7 +101,7 @@ class DrawdownBlock(BlockTemplate):
         max_drawdown = float(np.min(drawdown))
         
         # Find peak and trough values
-        max_dd_idx = np.argmin(drawdown)
+        max_dd_idx = int(np.argmin(drawdown))
         peak_value = float(running_max[max_dd_idx])
         trough_value = float(cumulative[max_dd_idx])
         
@@ -98,19 +110,19 @@ class DrawdownBlock(BlockTemplate):
         drawdown_duration = 0
         if max_dd_idx < len(drawdown):
             # Look forward from max drawdown point
-            recovery_idx = None
+            recovery_idx: int | None = None
             for i in range(max_dd_idx + 1, len(drawdown)):
                 if drawdown[i] >= 0:
-                    recovery_idx = i
+                    recovery_idx = int(i)
                     break
             
             if recovery_idx is not None:
-                drawdown_duration = recovery_idx - max_dd_idx
+                drawdown_duration = int(recovery_idx - max_dd_idx)  # Convert at output boundary
             else:
                 # No recovery found in data
-                drawdown_duration = len(drawdown) - max_dd_idx
+                drawdown_duration = int(len(drawdown) - max_dd_idx)  # Convert at output boundary
         
-        return output_class(
+        return DrawdownOutputs(
             max_drawdown=float(max_drawdown),
             drawdown_series=[float(d) for d in drawdown],
             drawdown_duration=int(drawdown_duration),
@@ -132,18 +144,8 @@ class DrawdownBlock(BlockTemplate):
             "Key risk metric showing worst-case loss an investor would have experienced."
         )
     
-    def get_block_inputs(self) -> Type[BaseModel]:
-        class DrawdownInputs(BaseModel):
-            returns_series: List[float] = []
-            cumulative_returns: List[float] = []
-            initial_value: float = 1.0
+    def get_block_inputs(self) -> Type[DrawdownInputs]:
         return DrawdownInputs
     
-    def get_block_outputs(self) -> Type[BaseModel]:
-        class DrawdownOutputs(BaseModel):
-            max_drawdown: float
-            drawdown_series: List[float]
-            drawdown_duration: int
-            peak_value: float
-            trough_value: float
+    def get_block_outputs(self) -> Type[DrawdownOutputs]:
         return DrawdownOutputs

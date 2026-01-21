@@ -5,8 +5,22 @@ import numpy as np
 import pandas as pd
 from datetime import datetime, timedelta
 
+class VaRHistoricalSimulationInputs(BaseModel):
+    weights: List[Dict[str, Any]]
+    valuations: List[Dict[str, Any]] = []
+    historical_prices: List[Dict[str, Any]]
+    historical_fx: List[Dict[str, Any]] = []
+    lookback_window: int = 250
+    confidence_level: float = 0.95
 
-class VaRHistoricalSimulationBlock(BlockTemplate):
+class VaRHistoricalSimulationOutputs(BaseModel):
+    var_value: float
+    confidence_level: float
+    exceptions_30d: int
+    coverage_ratio: float
+    lookback_days: int
+
+class VaRHistoricalSimulationBlock(BlockTemplate[VaRHistoricalSimulationInputs, VaRHistoricalSimulationOutputs]):
     """
     Calculates Value at Risk (VaR) using Historical Simulation method.
     
@@ -41,7 +55,7 @@ class VaRHistoricalSimulationBlock(BlockTemplate):
     - Ideal coverage ratio = 1.0 (exactly as expected)
     """
     
-    def execute(self, inputs: BaseModel, *args, **kwargs) -> BaseModel:
+    def execute(self, *args, **kwargs) -> VaRHistoricalSimulationOutputs:
         """
         Execute Historical Simulation VaR calculation.
         
@@ -54,16 +68,16 @@ class VaRHistoricalSimulationBlock(BlockTemplate):
         6. Calculate 30-day exceptions and coverage ratio
         7. Return VaR value and backtesting metrics
         """
-        output_class = self.get_block_outputs()
+        inputs = self._extract_inputs(*args, **kwargs)
         
-        weights = inputs.weights if hasattr(inputs, 'weights') else []
-        historical_prices = inputs.historical_prices if hasattr(inputs, 'historical_prices') else []
-        historical_fx = inputs.historical_fx if hasattr(inputs, 'historical_fx') else []
-        lookback_window = inputs.lookback_window if hasattr(inputs, 'lookback_window') else 250
-        confidence_level = inputs.confidence_level if hasattr(inputs, 'confidence_level') else 0.95
+        weights = inputs.weights
+        historical_prices = inputs.historical_prices
+        historical_fx = inputs.historical_fx
+        lookback_window = inputs.lookback_window
+        confidence_level = inputs.confidence_level
         
         if not weights or not historical_prices:
-            return output_class(
+            return VaRHistoricalSimulationOutputs(
                 var_value=0.0,
                 confidence_level=confidence_level,
                 exceptions_30d=0,
@@ -102,12 +116,12 @@ class VaRHistoricalSimulationBlock(BlockTemplate):
         portfolio_historical_returns = []
         
         # Align returns by date across all assets
-        all_dates = set()
+        all_dates_set: set[str] = set()
         for symbol, returns in asset_returns.items():
             for ret_data in returns:
-                all_dates.add(ret_data['date'])
+                all_dates_set.add(ret_data['date'])
         
-        all_dates = sorted(all_dates)
+        all_dates: list[str] = sorted(list(all_dates_set))
         
         # Limit to lookback window
         if len(all_dates) > lookback_window:
@@ -135,7 +149,7 @@ class VaRHistoricalSimulationBlock(BlockTemplate):
                 })
         
         if not portfolio_historical_returns:
-            return output_class(
+            return VaRHistoricalSimulationOutputs(
                 var_value=0.0,
                 confidence_level=confidence_level,
                 exceptions_30d=0,
@@ -164,7 +178,7 @@ class VaRHistoricalSimulationBlock(BlockTemplate):
         expected_exceptions = 30 * (1 - confidence_level)
         coverage_ratio = exceptions_30d / expected_exceptions if expected_exceptions > 0 else 1.0
         
-        return output_class(
+        return VaRHistoricalSimulationOutputs(
             var_value=float(var_value),
             confidence_level=confidence_level,
             exceptions_30d=int(exceptions_30d),
@@ -186,21 +200,8 @@ class VaRHistoricalSimulationBlock(BlockTemplate):
             "Non-parametric method that captures fat tails and non-normal distributions without distributional assumptions."
         )
     
-    def get_block_inputs(self) -> Type[BaseModel]:
-        class VaRHistoricalSimulationInputs(BaseModel):
-            weights: List[Dict[str, Any]]
-            valuations: List[Dict[str, Any]] = []
-            historical_prices: List[Dict[str, Any]]
-            historical_fx: List[Dict[str, Any]] = []
-            lookback_window: int = 250
-            confidence_level: float = 0.95
+    def get_block_inputs(self) -> Type[VaRHistoricalSimulationInputs]:
         return VaRHistoricalSimulationInputs
     
-    def get_block_outputs(self) -> Type[BaseModel]:
-        class VaRHistoricalSimulationOutputs(BaseModel):
-            var_value: float
-            confidence_level: float
-            exceptions_30d: int
-            coverage_ratio: float
-            lookback_days: int
+    def get_block_outputs(self) -> Type[VaRHistoricalSimulationOutputs]:
         return VaRHistoricalSimulationOutputs

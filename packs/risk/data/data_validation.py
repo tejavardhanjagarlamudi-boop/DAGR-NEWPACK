@@ -5,8 +5,14 @@ import pandas as pd
 from datetime import datetime, timedelta
 from runtime.exceptions.execution_error import ExecutionError
 
+class DataValidationInputs(BaseModel):
+    raw_data: Dict[str, Any]
 
-class DataValidationBlock(BlockTemplate):
+class DataValidationOutputs(BaseModel):
+    validated_data: Dict[str, Any]
+    validation_results: Dict[str, Any]
+
+class DataValidationBlock(BlockTemplate[DataValidationInputs, DataValidationOutputs]):
     """
     Validates data quality per validator catalogue with comprehensive checks.
     
@@ -30,7 +36,7 @@ class DataValidationBlock(BlockTemplate):
     - P2 (Info): Informational messages (short positions, ECF boundaries)
     """
     
-    def execute(self, inputs: BaseModel, *args, **kwargs) -> BaseModel:
+    def execute(self, *args, **kwargs) -> DataValidationOutputs:
         """
         Execute comprehensive data validation per validator catalogue.
         
@@ -45,10 +51,10 @@ class DataValidationBlock(BlockTemplate):
         8. Validate benchmark data alignment
         9. Aggregate all validation results
         """
-        output_class = self.get_block_outputs()
-        raw_data = inputs.raw_data if hasattr(inputs, 'raw_data') else {}
+        inputs = self._extract_inputs(*args, **kwargs)
+        raw_data = inputs.raw_data
         
-        validation_results = {
+        validation_results: Dict[str, Any] = {
             "status": "validated",
             "errors": [],
             "warnings": [],
@@ -180,7 +186,7 @@ class DataValidationBlock(BlockTemplate):
             "benchmark_alignment"
         ]
         
-        return output_class(
+        return DataValidationOutputs(
             validated_data=validated_data,
             validation_results=validation_results
         )
@@ -197,13 +203,8 @@ class DataValidationBlock(BlockTemplate):
             "queue infrastructure. Ensures data integrity before downstream risk calculations."
         )
     
-    def get_block_inputs(self) -> Type[BaseModel]:
-        class DataValidationInputs(BaseModel):
-            raw_data: Dict[str, Any]
+    def get_block_inputs(self) -> Type[DataValidationInputs]:
         return DataValidationInputs
     
-    def get_block_outputs(self) -> Type[BaseModel]:
-        class DataValidationOutputs(BaseModel):
-            validated_data: Dict[str, Any]
-            validation_results: Dict[str, Any]
+    def get_block_outputs(self) -> Type[DataValidationOutputs]:
         return DataValidationOutputs

@@ -3,8 +3,19 @@ from typing import Type, List, Dict, Any
 from pydantic import BaseModel
 import numpy as np
 
+class ConcentrationAnalysisInputs(BaseModel):
+    positions: List[Dict[str, Any]]
+    weights: List[float] = []
+    top_n: int = 10
 
-class ConcentrationAnalysisBlock(BlockTemplate):
+class ConcentrationAnalysisOutputs(BaseModel):
+    hhi: float
+    effective_holdings: float
+    top_n_concentration: float
+    top_holdings: List[Dict[str, Any]]
+    total_holdings: int
+
+class ConcentrationAnalysisBlock(BlockTemplate[ConcentrationAnalysisInputs, ConcentrationAnalysisOutputs]):
     """
     Calculates concentration metrics including Herfindahl-Hirschman Index (HHI) and top N holdings analysis.
     
@@ -40,7 +51,7 @@ class ConcentrationAnalysisBlock(BlockTemplate):
     - Effective holdings: Intuitive measure of diversification
     """
     
-    def execute(self, inputs: BaseModel, *args, **kwargs) -> BaseModel:
+    def execute(self, *args, **kwargs) -> ConcentrationAnalysisOutputs:
         """
         Execute concentration analysis calculation.
         
@@ -53,11 +64,11 @@ class ConcentrationAnalysisBlock(BlockTemplate):
         6. Calculate top N concentration
         7. Return concentration metrics
         """
-        output_class = self.get_block_outputs()
+        inputs = self._extract_inputs(*args, **kwargs)
         
-        positions = inputs.positions if hasattr(inputs, 'positions') else []
-        weights = inputs.weights if hasattr(inputs, 'weights') else []
-        top_n = inputs.top_n if hasattr(inputs, 'top_n') else 10
+        positions = inputs.positions
+        weights = inputs.weights
+        top_n = inputs.top_n
         
         # Calculate weights if not provided
         if not weights and positions:
@@ -65,7 +76,7 @@ class ConcentrationAnalysisBlock(BlockTemplate):
             weights = [p.get('value', p.get('base_currency_value', 0)) / total_value if total_value > 0 else 0.0 for p in positions]
         
         if len(weights) == 0:
-            return output_class(
+            return ConcentrationAnalysisOutputs(
                 hhi=0.0,
                 effective_holdings=0.0,
                 top_n_concentration=0.0,
@@ -88,7 +99,7 @@ class ConcentrationAnalysisBlock(BlockTemplate):
         top_n_concentration = float(np.sum(top_n_weights) * 100)  # As percentage
         
         # Top N holdings list with details
-        top_holdings = []
+        top_holdings: list[Dict[str, Any]] = []
         for idx in top_n_indices:
             if idx < len(positions):
                 position = positions[idx]
@@ -100,7 +111,7 @@ class ConcentrationAnalysisBlock(BlockTemplate):
                     "quantity": position.get('quantity', 0.0)
                 })
         
-        return output_class(
+        return ConcentrationAnalysisOutputs(
             hhi=float(hhi),
             effective_holdings=float(n_eff),
             top_n_concentration=float(top_n_concentration),
@@ -124,18 +135,8 @@ class ConcentrationAnalysisBlock(BlockTemplate):
             "would give same concentration). Used for risk assessment and diversification monitoring."
         )
     
-    def get_block_inputs(self) -> Type[BaseModel]:
-        class ConcentrationAnalysisInputs(BaseModel):
-            positions: List[Dict[str, Any]]
-            weights: List[float] = []
-            top_n: int = 10
+    def get_block_inputs(self) -> Type[ConcentrationAnalysisInputs]:
         return ConcentrationAnalysisInputs
     
-    def get_block_outputs(self) -> Type[BaseModel]:
-        class ConcentrationAnalysisOutputs(BaseModel):
-            hhi: float
-            effective_holdings: float
-            top_n_concentration: float
-            top_holdings: List[Dict[str, Any]]
-            total_holdings: int
+    def get_block_outputs(self) -> Type[ConcentrationAnalysisOutputs]:
         return ConcentrationAnalysisOutputs

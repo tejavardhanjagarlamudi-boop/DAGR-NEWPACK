@@ -4,8 +4,21 @@ from pydantic import BaseModel
 from collections import defaultdict
 import pandas as pd
 
+class ExposureAnalysisInputs(BaseModel):
+    positions: List[Dict[str, Any]]
+    security_master: Dict[str, Dict[str, str]]  # {asset_id: {sector: str, region: str}}
 
-class ExposureAnalysisBlock(BlockTemplate):
+class ExposureAnalysisOutputs(BaseModel):
+    asset_exposures: Dict[str, Dict[str, float]]
+    sector_exposures: Dict[str, Dict[str, Any]]
+    region_exposures: Dict[str, Dict[str, Any]]
+    net_exposure: float
+    gross_exposure: float
+    long_exposure: float
+    short_exposure: float
+    total_value: float
+
+class ExposureAnalysisBlock(BlockTemplate[ExposureAnalysisInputs, ExposureAnalysisOutputs]):
     """
     Calculates portfolio exposure by asset, sector, and region with net/gross exposure analysis.
     
@@ -40,7 +53,7 @@ class ExposureAnalysisBlock(BlockTemplate):
     - Portfolio construction: Ensure diversification across dimensions
     """
     
-    def execute(self, inputs: BaseModel, *args, **kwargs) -> BaseModel:
+    def execute(self, *args, **kwargs) -> ExposureAnalysisOutputs:
         """
         Execute exposure analysis across multiple dimensions.
         
@@ -53,10 +66,10 @@ class ExposureAnalysisBlock(BlockTemplate):
         6. Calculate net and gross exposure
         7. Return comprehensive exposure tables
         """
-        output_class = self.get_block_outputs()
+        inputs = self._extract_inputs(*args, **kwargs)
         
-        positions = inputs.positions if hasattr(inputs, 'positions') else []
-        security_master = inputs.security_master if hasattr(inputs, 'security_master') else {}
+        positions = inputs.positions
+        security_master = inputs.security_master
         
         # Calculate total portfolio value
         total_value = sum(p.get('value', p.get('base_currency_value', 0)) for p in positions) if positions else 0.0
@@ -83,8 +96,8 @@ class ExposureAnalysisBlock(BlockTemplate):
                 short_exposure += abs(value)
         
         # Sector and region exposures
-        sector_exposures = defaultdict(float)
-        region_exposures = defaultdict(float)
+        sector_exposures: Dict[str, float] = defaultdict(float)
+        region_exposures: Dict[str, float] = defaultdict(float)
         
         for position in positions:
             asset_id = position.get('symbol', position.get('asset_id', ''))
@@ -118,7 +131,7 @@ class ExposureAnalysisBlock(BlockTemplate):
         net_exposure = long_exposure - short_exposure
         gross_exposure = long_exposure + short_exposure
         
-        return output_class(
+        return ExposureAnalysisOutputs(
             asset_exposures=asset_exposures,
             sector_exposures=sector_exposures_formatted,
             region_exposures=region_exposures_formatted,
@@ -145,20 +158,8 @@ class ExposureAnalysisBlock(BlockTemplate):
             "Used for concentration analysis, risk limits, regulatory reporting, and portfolio construction."
         )
     
-    def get_block_inputs(self) -> Type[BaseModel]:
-        class ExposureAnalysisInputs(BaseModel):
-            positions: List[Dict[str, Any]]
-            security_master: Dict[str, Dict[str, str]]  # {asset_id: {sector: str, region: str}}
+    def get_block_inputs(self) -> Type[ExposureAnalysisInputs]:
         return ExposureAnalysisInputs
     
-    def get_block_outputs(self) -> Type[BaseModel]:
-        class ExposureAnalysisOutputs(BaseModel):
-            asset_exposures: Dict[str, Dict[str, float]]
-            sector_exposures: Dict[str, Dict[str, Any]]
-            region_exposures: Dict[str, Dict[str, Any]]
-            net_exposure: float
-            gross_exposure: float
-            long_exposure: float
-            short_exposure: float
-            total_value: float
+    def get_block_outputs(self) -> Type[ExposureAnalysisOutputs]:
         return ExposureAnalysisOutputs

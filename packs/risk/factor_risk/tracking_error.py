@@ -3,8 +3,22 @@ from typing import Type, List, Dict, Any
 from pydantic import BaseModel
 import numpy as np
 
+class TrackingErrorInputs(BaseModel):
+    factor_exposures_portfolio: Dict[str, float]
+    factor_exposures_benchmark: Dict[str, float] = {}
+    factor_covariance_matrix: Dict[str, Any] = {}
+    idiosyncratic_variance: Dict[str, float] = {}
+    weights: List[float] = []
 
-class TrackingErrorBlock(BlockTemplate):
+class TrackingErrorOutputs(BaseModel):
+    tracking_error: float
+    factor_risk: float
+    idiosyncratic_risk: float
+    factor_percentage: float
+    idiosyncratic_percentage: float
+    active_exposures: Dict[str, float]
+
+class TrackingErrorBlock(BlockTemplate[TrackingErrorInputs, TrackingErrorOutputs]):
     """
     Calculates ex-ante tracking error with factor vs idiosyncratic risk breakdown.
     
@@ -38,7 +52,7 @@ class TrackingErrorBlock(BlockTemplate):
     - Idiosyncratic risk: Asset-specific risk (diversifiable)
     """
     
-    def execute(self, inputs: BaseModel, *args, **kwargs) -> BaseModel:
+    def execute(self, *args, **kwargs) -> TrackingErrorOutputs:
         """
         Execute ex-ante tracking error calculation.
         
@@ -51,13 +65,13 @@ class TrackingErrorBlock(BlockTemplate):
         6. Calculate percentage breakdown
         7. Return tracking error and risk decomposition
         """
-        output_class = self.get_block_outputs()
+        inputs = self._extract_inputs(*args, **kwargs)
         
-        factor_exposures_portfolio = inputs.factor_exposures_portfolio if hasattr(inputs, 'factor_exposures_portfolio') else {}
-        factor_exposures_benchmark = inputs.factor_exposures_benchmark if hasattr(inputs, 'factor_exposures_benchmark') else {}
-        factor_covariance = inputs.factor_covariance_matrix if hasattr(inputs, 'factor_covariance_matrix') else {}
-        idiosyncratic_variance = inputs.idiosyncratic_variance if hasattr(inputs, 'idiosyncratic_variance') else {}
-        weights = inputs.weights if hasattr(inputs, 'weights') else []
+        factor_exposures_portfolio = inputs.factor_exposures_portfolio
+        factor_exposures_benchmark = inputs.factor_exposures_benchmark
+        factor_covariance = inputs.factor_covariance_matrix
+        idiosyncratic_variance = inputs.idiosyncratic_variance
+        weights = inputs.weights
         
         # Calculate active factor exposures
         # E_active = E_portfolio - E_benchmark
@@ -105,7 +119,9 @@ class TrackingErrorBlock(BlockTemplate):
         if weights and idiosyncratic_variance:
             for i, weight in enumerate(weights):
                 if isinstance(idiosyncratic_variance, dict):
-                    idio_var_i = idiosyncratic_variance.get(i, idiosyncratic_variance.get(str(i), 0.0))
+                    # Dict is typed as Dict[str, float], so use string key
+                    # Try str(i) first, then try alternative formats if needed (e.g., f"asset_{i}")
+                    idio_var_i = idiosyncratic_variance.get(str(i), idiosyncratic_variance.get(f"asset_{i}", 0.0))
                 elif isinstance(idiosyncratic_variance, list):
                     idio_var_i = idiosyncratic_variance[i] if i < len(idiosyncratic_variance) else 0.0
                 else:
@@ -124,7 +140,7 @@ class TrackingErrorBlock(BlockTemplate):
         factor_pct = (factor_risk_squared / total_te_squared * 100) if total_te_squared > 0 else 0.0
         idio_pct = (idio_risk_squared / total_te_squared * 100) if total_te_squared > 0 else 0.0
         
-        return output_class(
+        return TrackingErrorOutputs(
             tracking_error=float(tracking_error),
             factor_risk=float(factor_risk),
             idiosyncratic_risk=float(idiosyncratic_risk),
@@ -149,21 +165,8 @@ class TrackingErrorBlock(BlockTemplate):
             "on current exposures rather than historical returns."
         )
     
-    def get_block_inputs(self) -> Type[BaseModel]:
-        class TrackingErrorInputs(BaseModel):
-            factor_exposures_portfolio: Dict[str, float]
-            factor_exposures_benchmark: Dict[str, float] = {}
-            factor_covariance_matrix: Dict[str, Any] = {}
-            idiosyncratic_variance: Dict[str, float] = {}
-            weights: List[float] = []
+    def get_block_inputs(self) -> Type[TrackingErrorInputs]:
         return TrackingErrorInputs
     
-    def get_block_outputs(self) -> Type[BaseModel]:
-        class TrackingErrorOutputs(BaseModel):
-            tracking_error: float
-            factor_risk: float
-            idiosyncratic_risk: float
-            factor_percentage: float
-            idiosyncratic_percentage: float
-            active_exposures: Dict[str, float]
+    def get_block_outputs(self) -> Type[TrackingErrorOutputs]:
         return TrackingErrorOutputs

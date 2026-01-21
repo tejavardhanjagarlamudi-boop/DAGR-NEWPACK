@@ -4,8 +4,20 @@ from pydantic import BaseModel
 import numpy as np
 from scipy.stats import chi2
 
+class VaRBacktestingInputs(BaseModel):
+    var_series: List[float]
+    actual_returns: List[float]
+    confidence_level: float = 0.95
 
-class VaRBacktestingBlock(BlockTemplate):
+class VaRBacktestingOutputs(BaseModel):
+    coverage_ratio: float
+    exceptions_count: int
+    var_coverage_warn: bool
+    kupiec_lr: float
+    kupiec_p_value: float
+    expected_exceptions: float
+
+class VaRBacktestingBlock(BlockTemplate[VaRBacktestingInputs, VaRBacktestingOutputs]):
     """
     Performs Kupiec backtesting for VaR to validate model accuracy.
     
@@ -36,7 +48,7 @@ class VaRBacktestingBlock(BlockTemplate):
        Warns when exceptions are outside acceptable range
     """
     
-    def execute(self, inputs: BaseModel, *args, **kwargs) -> BaseModel:
+    def execute(self, *args, **kwargs) -> VaRBacktestingOutputs:
         """
         Execute Kupiec backtesting for VaR.
         
@@ -50,19 +62,20 @@ class VaRBacktestingBlock(BlockTemplate):
         7. Check warning thresholds
         8. Return backtesting results
         """
-        output_class = self.get_block_outputs()
+        inputs = self._extract_inputs(*args, **kwargs)
         
-        var_series = np.array(inputs.var_series) if hasattr(inputs, 'var_series') and inputs.var_series else np.array([])
-        actual_returns = np.array(inputs.actual_returns) if hasattr(inputs, 'actual_returns') and inputs.actual_returns else np.array([])
-        confidence_level = inputs.confidence_level if hasattr(inputs, 'confidence_level') else 0.95
+        var_series = np.array(inputs.var_series) if inputs.var_series else np.array([])
+        actual_returns = np.array(inputs.actual_returns) if inputs.actual_returns else np.array([])
+        confidence_level = inputs.confidence_level
         
         if len(var_series) == 0 or len(actual_returns) == 0:
-            return output_class(
+            return VaRBacktestingOutputs(
                 coverage_ratio=1.0,
                 exceptions_count=0,
                 var_coverage_warn=False,
                 kupiec_lr=0.0,
-                kupiec_p_value=1.0
+                kupiec_p_value=1.0,
+                expected_exceptions=0.0
             )
         
         # Ensure arrays are aligned
@@ -71,12 +84,13 @@ class VaRBacktestingBlock(BlockTemplate):
         actual_returns = actual_returns[:min_length]
         
         if min_length == 0:
-            return output_class(
+            return VaRBacktestingOutputs(
                 coverage_ratio=1.0,
                 exceptions_count=0,
                 var_coverage_warn=False,
                 kupiec_lr=0.0,
-                kupiec_p_value=1.0
+                kupiec_p_value=1.0,
+                expected_exceptions=0.0
             )
         
         # Calculate exception indicators
@@ -120,7 +134,7 @@ class VaRBacktestingBlock(BlockTemplate):
         warning_band_upper = 1.5 * expected_exceptions
         var_coverage_warn = not (warning_band_lower <= exceptions_count <= warning_band_upper)
         
-        return output_class(
+        return VaRBacktestingOutputs(
             coverage_ratio=float(coverage_ratio),
             exceptions_count=int(exceptions_count),
             var_coverage_warn=bool(var_coverage_warn),
@@ -143,19 +157,8 @@ class VaRBacktestingBlock(BlockTemplate):
             "Ideal coverage ratio is 1.0 (exactly as expected). Provides statistical validation of VaR model accuracy."
         )
     
-    def get_block_inputs(self) -> Type[BaseModel]:
-        class VaRBacktestingInputs(BaseModel):
-            var_series: List[float]
-            actual_returns: List[float]
-            confidence_level: float = 0.95
+    def get_block_inputs(self) -> Type[VaRBacktestingInputs]:
         return VaRBacktestingInputs
     
-    def get_block_outputs(self) -> Type[BaseModel]:
-        class VaRBacktestingOutputs(BaseModel):
-            coverage_ratio: float
-            exceptions_count: int
-            var_coverage_warn: bool
-            kupiec_lr: float
-            kupiec_p_value: float
-            expected_exceptions: float
+    def get_block_outputs(self) -> Type[VaRBacktestingOutputs]:
         return VaRBacktestingOutputs

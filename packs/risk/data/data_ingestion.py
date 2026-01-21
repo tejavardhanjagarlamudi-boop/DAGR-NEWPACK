@@ -4,8 +4,24 @@ from pydantic import BaseModel
 import pandas as pd
 import json
 
+class DataIngestionInputs(BaseModel):
+    data_source_config: dict = {}
+    file_paths: List[str] = []
+    api_endpoints: List[str] = []
+    prices: List[Dict[str, Any]] = []
+    fx_rates: List[Dict[str, Any]] = []
+    positions: List[Dict[str, Any]] = []
+    transactions: List[Dict[str, Any]] = []
+    benchmarks: List[Dict[str, Any]] = []
 
-class DataIngestionBlock(BlockTemplate):
+class DataIngestionOutputs(BaseModel):
+    prices: List[Dict[str, Any]]
+    fx_rates: List[Dict[str, Any]]
+    positions: List[Dict[str, Any]]
+    transactions: List[Dict[str, Any]]
+    benchmarks: List[Dict[str, Any]]
+
+class DataIngestionBlock(BlockTemplate[DataIngestionInputs, DataIngestionOutputs]):
     """
     Ingests prices, FX rates, positions, transactions, and benchmarks from various data sources.
     
@@ -26,7 +42,7 @@ class DataIngestionBlock(BlockTemplate):
     - Benchmarks: Benchmark total return series with date, benchmark_id, and total_return
     """
     
-    def execute(self, inputs: BaseModel, *args, **kwargs) -> BaseModel:
+    def execute(self, *args, **kwargs) -> DataIngestionOutputs:
         """
         Execute data ingestion from configured sources.
         
@@ -38,14 +54,14 @@ class DataIngestionBlock(BlockTemplate):
         5. Normalize data structures to standard format
         6. Return consolidated data sets
         """
-        output_class = self.get_block_outputs()
+        inputs = self._extract_inputs(*args, **kwargs)
         
         # Initialize output data structures
-        prices = []
-        fx_rates = []
-        positions = []
-        transactions = []
-        benchmarks = []
+        prices: List[Dict[Any, Any]] = []
+        fx_rates: List[Dict[Any, Any]] = []
+        positions: List[Dict[Any, Any]] = []
+        transactions: List[Dict[Any, Any]] = []
+        benchmarks: List[Dict[Any, Any]] = []
         
         # Process file paths
         if hasattr(inputs, 'file_paths') and inputs.file_paths:
@@ -115,12 +131,16 @@ class DataIngestionBlock(BlockTemplate):
             else:
                 benchmarks.append(inputs.benchmarks)
         
-        return output_class(
-            prices=prices,
-            fx_rates=fx_rates,
-            positions=positions,
-            transactions=transactions,
-            benchmarks=benchmarks
+        # Convert dict keys to strings to ensure type compatibility at output boundary
+        def convert_dict_keys(data: List[Dict[Any, Any]]) -> List[Dict[str, Any]]:
+            return [{str(k): v for k, v in d.items()} for d in data]
+        
+        return DataIngestionOutputs(
+            prices=convert_dict_keys(prices),
+            fx_rates=convert_dict_keys(fx_rates),
+            positions=convert_dict_keys(positions),
+            transactions=convert_dict_keys(transactions),
+            benchmarks=convert_dict_keys(benchmarks)
         )
     
     def get_block_name(self) -> str:
@@ -134,23 +154,8 @@ class DataIngestionBlock(BlockTemplate):
             "Handles data loading, parsing, and consolidation from heterogeneous sources."
         )
     
-    def get_block_inputs(self) -> Type[BaseModel]:
-        class DataIngestionInputs(BaseModel):
-            data_source_config: dict = {}
-            file_paths: List[str] = []
-            api_endpoints: List[str] = []
-            prices: List[Dict[str, Any]] = []
-            fx_rates: List[Dict[str, Any]] = []
-            positions: List[Dict[str, Any]] = []
-            transactions: List[Dict[str, Any]] = []
-            benchmarks: List[Dict[str, Any]] = []
+    def get_block_inputs(self) -> Type[DataIngestionInputs]:
         return DataIngestionInputs
     
-    def get_block_outputs(self) -> Type[BaseModel]:
-        class DataIngestionOutputs(BaseModel):
-            prices: List[Dict[str, Any]]
-            fx_rates: List[Dict[str, Any]]
-            positions: List[Dict[str, Any]]
-            transactions: List[Dict[str, Any]]
-            benchmarks: List[Dict[str, Any]]
+    def get_block_outputs(self) -> Type[DataIngestionOutputs]:
         return DataIngestionOutputs

@@ -3,8 +3,16 @@ from typing import Type, List, Dict, Any
 from pydantic import BaseModel
 import numpy as np
 
+class FactorExposureInputs(BaseModel):
+    factor_loadings: Dict[str, Any]  # {symbol: {factor_name: loading} or {symbol: [loading1, loading2, ...]}
+    positions: List[Dict[str, Any]]
 
-class FactorExposureBlock(BlockTemplate):
+class FactorExposureOutputs(BaseModel):
+    factor_exposure_matrix: Dict[str, float]
+    portfolio_weights: List[float]
+    exposure_contributions: Dict[str, List[Dict[str, Any]]]
+
+class FactorExposureBlock(BlockTemplate[FactorExposureInputs, FactorExposureOutputs]):
     """
     Calculates portfolio factor exposures from uploaded betas/factor loadings and positions.
     
@@ -35,7 +43,7 @@ class FactorExposureBlock(BlockTemplate):
     - Performance attribution: Explain returns through factor exposures
     """
     
-    def execute(self, inputs: BaseModel, *args, **kwargs) -> BaseModel:
+    def execute(self, *args, **kwargs) -> FactorExposureOutputs:
         """
         Execute factor exposure calculation.
         
@@ -49,10 +57,10 @@ class FactorExposureBlock(BlockTemplate):
         4. Build factor exposure matrix
         5. Return exposures and contributions
         """
-        output_class = self.get_block_outputs()
+        inputs = self._extract_inputs(*args, **kwargs)
         
-        positions = inputs.positions if hasattr(inputs, 'positions') else []
-        factor_loadings = inputs.factor_loadings if hasattr(inputs, 'factor_loadings') else {}
+        positions = inputs.positions
+        factor_loadings = inputs.factor_loadings
         
         # Calculate portfolio weights
         total_value = sum(p.get('value', p.get('base_currency_value', 0)) for p in positions) if positions else 1.0
@@ -71,7 +79,7 @@ class FactorExposureBlock(BlockTemplate):
         
         if factor_loadings and len(weights) > 0:
             # Get all factor names
-            all_factors = set()
+            all_factors: set[str] = set()
             for symbol, loadings in factor_loadings.items():
                 if isinstance(loadings, dict):
                     all_factors.update(loadings.keys())
@@ -109,7 +117,7 @@ class FactorExposureBlock(BlockTemplate):
                 factor_exposure_matrix[factor_name] = float(portfolio_exposure)
                 exposure_contributions[factor_name] = contributions
         
-        return output_class(
+        return FactorExposureOutputs(
             factor_exposure_matrix=factor_exposure_matrix,
             portfolio_weights=weights,
             exposure_contributions=exposure_contributions
@@ -129,15 +137,8 @@ class FactorExposureBlock(BlockTemplate):
             "risk and return beyond individual asset selection."
         )
     
-    def get_block_inputs(self) -> Type[BaseModel]:
-        class FactorExposureInputs(BaseModel):
-            factor_loadings: Dict[str, Any]  # {symbol: {factor_name: loading} or {symbol: [loading1, loading2, ...]}
-            positions: List[Dict[str, Any]]
+    def get_block_inputs(self) -> Type[FactorExposureInputs]:
         return FactorExposureInputs
     
-    def get_block_outputs(self) -> Type[BaseModel]:
-        class FactorExposureOutputs(BaseModel):
-            factor_exposure_matrix: Dict[str, float]
-            portfolio_weights: List[float]
-            exposure_contributions: Dict[str, List[Dict[str, Any]]]
+    def get_block_outputs(self) -> Type[FactorExposureOutputs]:
         return FactorExposureOutputs

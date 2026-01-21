@@ -1,11 +1,26 @@
 from template.block_template import BlockTemplate
-from typing import Type, List, Dict
+from typing import Type, List, Dict, cast
 from pydantic import BaseModel
 import numpy as np
 from scipy import stats
 
+class DistributionStatsInputs(BaseModel):
+    returns_series: List[float]
 
-class DistributionStatsBlock(BlockTemplate):
+class DistributionStatsConfig(BaseModel):
+    enable_mean_std: bool = True
+    enable_skewness_kurtosis: bool = True
+    enable_percentiles: bool = True
+    percentile_levels: List[int] = [1, 5, 10, 25, 50, 75, 90, 95, 99]
+
+class DistributionStatsOutputs(BaseModel):
+    mean: float
+    standard_deviation: float
+    skewness: float
+    kurtosis: float
+    percentiles: Dict[str, float]
+
+class DistributionStatsBlock(BlockTemplate[DistributionStatsInputs, DistributionStatsOutputs]):
     """
     Calculates comprehensive distribution statistics including skew, kurtosis, and percentiles.
     
@@ -36,7 +51,13 @@ class DistributionStatsBlock(BlockTemplate):
        Common percentiles: 1, 5, 10, 25, 50 (median), 75, 90, 95, 99
     """
     
-    def execute(self, inputs: BaseModel, *args, **kwargs) -> BaseModel:
+    def __init__(self):
+        super().__init__()
+    
+    def get_block_config(self) -> Type[BaseModel]:
+        return DistributionStatsConfig
+    
+    def execute(self, *args, **kwargs) -> DistributionStatsOutputs:
         """
         Execute distribution statistics calculation.
         
@@ -48,12 +69,15 @@ class DistributionStatsBlock(BlockTemplate):
         5. Calculate percentiles with linear interpolation
         6. Return comprehensive statistics
         """
-        output_class = self.get_block_outputs()
+        inputs = self._extract_inputs(*args, **kwargs)
         
-        returns_series = inputs.returns_series if hasattr(inputs, 'returns_series') and inputs.returns_series else []
+        config_class = self.get_block_config()
+        config = cast(DistributionStatsConfig, config_class())
+        
+        returns_series = inputs.returns_series
         
         if not returns_series:
-            return output_class(
+            return DistributionStatsOutputs(
                 mean=0.0,
                 standard_deviation=0.0,
                 skewness=0.0,
@@ -64,42 +88,43 @@ class DistributionStatsBlock(BlockTemplate):
         returns_array = np.array(returns_series)
         
         # Calculate mean
-        mean = float(np.mean(returns_array))
+        mean = 0.0
+        if config.enable_mean_std:
+            mean = float(np.mean(returns_array))
         
         # Calculate standard deviation (sample)
-        if len(returns_array) > 1:
-            std = float(np.std(returns_array, ddof=1))
-        else:
-            std = 0.0
+        std = 0.0
+        if config.enable_mean_std:
+            if len(returns_array) > 1:
+                std = float(np.std(returns_array, ddof=1))
+            else:
+                std = 0.0
         
         # Calculate skewness
-        if std > 0 and len(returns_array) > 0:
+        skewness = 0.0
+        if config.enable_skewness_kurtosis and std > 0 and len(returns_array) > 0:
             standardized = (returns_array - mean) / std
             skewness = float(np.mean(standardized ** 3))
-        else:
-            skewness = 0.0
         
         # Calculate excess kurtosis
-        if std > 0 and len(returns_array) > 0:
+        kurtosis = 0.0
+        if config.enable_skewness_kurtosis and std > 0 and len(returns_array) > 0:
             standardized = (returns_array - mean) / std
             kurtosis = float(np.mean(standardized ** 4) - 3)
-        else:
-            kurtosis = 0.0
         
         # Calculate percentiles
         percentiles = {}
-        percentile_levels = [1, 5, 10, 25, 50, 75, 90, 95, 99]
+        if config.enable_percentiles:
+            for p in config.percentile_levels:
+                percentile_value = float(np.percentile(returns_array, p, method='linear'))
+                percentiles[f"p{p}"] = percentile_value
+            
+            # Additional statistics
+            percentiles["min"] = float(np.min(returns_array))
+            percentiles["max"] = float(np.max(returns_array))
+            percentiles["median"] = float(np.median(returns_array))
         
-        for p in percentile_levels:
-            percentile_value = float(np.percentile(returns_array, p, method='linear'))
-            percentiles[f"p{p}"] = percentile_value
-        
-        # Additional statistics
-        percentiles["min"] = float(np.min(returns_array))
-        percentiles["max"] = float(np.max(returns_array))
-        percentiles["median"] = float(np.median(returns_array))
-        
-        return output_class(
+        return DistributionStatsOutputs(
             mean=mean,
             standard_deviation=std,
             skewness=skewness,
@@ -121,16 +146,8 @@ class DistributionStatsBlock(BlockTemplate):
             "Provides insights into distributional properties beyond mean and volatility for comprehensive risk assessment."
         )
     
-    def get_block_inputs(self) -> Type[BaseModel]:
-        class DistributionStatsInputs(BaseModel):
-            returns_series: List[float]
+    def get_block_inputs(self) -> Type[DistributionStatsInputs]:
         return DistributionStatsInputs
     
-    def get_block_outputs(self) -> Type[BaseModel]:
-        class DistributionStatsOutputs(BaseModel):
-            mean: float
-            standard_deviation: float
-            skewness: float
-            kurtosis: float
-            percentiles: Dict[str, float]
+    def get_block_outputs(self) -> Type[DistributionStatsOutputs]:
         return DistributionStatsOutputs

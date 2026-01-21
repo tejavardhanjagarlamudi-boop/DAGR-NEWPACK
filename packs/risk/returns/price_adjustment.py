@@ -5,8 +5,17 @@ import numpy as np
 import pandas as pd
 from datetime import datetime, timedelta
 
+class PriceAdjustmentInputs(BaseModel):
+    raw_prices: List[Dict[str, Any]]
+    corporate_actions: List[Dict[str, Any]] = []
 
-class PriceAdjustmentBlock(BlockTemplate):
+class PriceAdjustmentOutputs(BaseModel):
+    adjusted_prices: List[Dict[str, Any]]
+    tr_factors: List[Dict[str, Any]]
+    continuity_check_passed: bool
+    continuity_errors: List[Dict[str, Any]]
+
+class PriceAdjustmentBlock(BlockTemplate[PriceAdjustmentInputs, PriceAdjustmentOutputs]):
     """
     Applies corporate actions and calculates total return factors with continuity checks.
     
@@ -31,7 +40,7 @@ class PriceAdjustmentBlock(BlockTemplate):
     - Emits 412-UNADJUSTED_SERIES error if continuity check fails
     """
     
-    def execute(self, inputs: BaseModel, *args, **kwargs) -> BaseModel:
+    def execute(self, *args, **kwargs) -> PriceAdjustmentOutputs:
         """
         Execute price adjustment with corporate actions and continuity validation.
         
@@ -46,13 +55,13 @@ class PriceAdjustmentBlock(BlockTemplate):
         5. Validate continuity error ≤ 1 bps tolerance
         6. Return adjusted prices and TR factors
         """
-        output_class = self.get_block_outputs()
+        inputs = self._extract_inputs(*args, **kwargs)
         
-        raw_prices = inputs.raw_prices if hasattr(inputs, 'raw_prices') else []
-        corporate_actions = inputs.corporate_actions if hasattr(inputs, 'corporate_actions') else []
+        raw_prices = inputs.raw_prices
+        corporate_actions = inputs.corporate_actions
         
         if not raw_prices:
-            return output_class(
+            return PriceAdjustmentOutputs(
                 adjusted_prices=[],
                 tr_factors=[],
                 continuity_check_passed=True,
@@ -80,7 +89,10 @@ class PriceAdjustmentBlock(BlockTemplate):
             
             # Apply corporate actions
             for action in symbol_actions:
-                action_date = pd.to_datetime(action.get('date'))
+                action_date_raw = action.get('date')
+                if action_date_raw is None:
+                    continue
+                action_date = pd.to_datetime(action_date_raw)
                 action_type = action.get('type', '').lower()
                 
                 # Find prices around action date
@@ -89,19 +101,41 @@ class PriceAdjustmentBlock(BlockTemplate):
                     continue
                 
                 action_idx = action_idx[0]
-                action_row_idx = symbol_prices.index.get_loc(action_idx)
+                action_row_loc = symbol_prices.index.get_loc(action_idx)
+                if isinstance(action_row_loc, (int, np.integer)):
+                    action_row_idx = int(action_row_loc)
+                elif isinstance(action_row_loc, slice):
+                    action_row_idx = action_row_loc.stop if action_row_loc.stop is not None else len(symbol_prices)
+                else:
+                    # Handle array case - could be boolean array (duplicate indices) or integer array
+                    if isinstance(action_row_loc, np.ndarray) and action_row_loc.dtype == bool:
+                        # Boolean array: find first True position
+                        true_positions = np.where(action_row_loc)[0]
+                        action_row_idx = int(true_positions[0]) if len(true_positions) > 0 else 0
+                    else:
+                        # Integer array: use first element
+                        action_row_idx = int(action_row_loc[0]) if len(action_row_loc) > 0 else 0
+                
+                adj_close_col_loc = symbol_prices.columns.get_loc('adj_close')
+                if isinstance(adj_close_col_loc, (int, np.integer)):
+                    adj_close_col_idx = int(adj_close_col_loc)
+                elif isinstance(adj_close_col_loc, slice):
+                    adj_close_col_idx = adj_close_col_loc.start if adj_close_col_loc.start is not None else 0
+                else:
+                    # Handle array case
+                    adj_close_col_idx = int(adj_close_col_loc[0]) if hasattr(adj_close_col_loc, '__len__') and len(adj_close_col_loc) > 0 else 0
                 
                 if action_type == 'split':
                     split_ratio = action.get('split_ratio', 1.0)
                     # Adjust all prices before the split
                     if 'adj_close' in symbol_prices.columns:
-                        symbol_prices.loc[:action_row_idx, 'adj_close'] *= split_ratio
+                        symbol_prices.iloc[:action_row_idx+1, adj_close_col_idx] *= split_ratio
                 
                 elif action_type in ['dividend', 'cash_dividend']:
                     dividend = action.get('amount', 0.0)
                     # Adjust prices before ex-dividend date
                     if 'adj_close' in symbol_prices.columns:
-                        symbol_prices.loc[:action_row_idx, 'adj_close'] -= dividend
+                        symbol_prices.iloc[:action_row_idx+1, adj_close_col_idx] -= dividend
             
             # Calculate total return factors
             if 'adj_close' in symbol_prices.columns:
@@ -124,7 +158,10 @@ class PriceAdjustmentBlock(BlockTemplate):
                 
                 # Continuity check around corporate actions
                 for action in symbol_actions:
-                    action_date = pd.to_datetime(action.get('date'))
+                    action_date_raw = action.get('date')
+                    if action_date_raw is None:
+                        continue
+                    action_date = pd.to_datetime(action_date_raw)
                     window_start = action_date - timedelta(days=2)
                     window_end = action_date + timedelta(days=2)
                     
@@ -173,7 +210,7 @@ class PriceAdjustmentBlock(BlockTemplate):
                     "raw_close": float(row.get('close', row.get('adj_close', 0.0)))
                 })
         
-        return output_class(
+        return PriceAdjustmentOutputs(
             adjusted_prices=adjusted_prices,
             tr_factors=tr_factors,
             continuity_check_passed=continuity_check_passed,
@@ -193,16 +230,8 @@ class PriceAdjustmentBlock(BlockTemplate):
             "Ensures accurate return calculations by properly reflecting all corporate actions in price adjustments."
         )
     
-    def get_block_inputs(self) -> Type[BaseModel]:
-        class PriceAdjustmentInputs(BaseModel):
-            raw_prices: List[Dict[str, Any]]
-            corporate_actions: List[Dict[str, Any]] = []
+    def get_block_inputs(self) -> Type[PriceAdjustmentInputs]:
         return PriceAdjustmentInputs
     
-    def get_block_outputs(self) -> Type[BaseModel]:
-        class PriceAdjustmentOutputs(BaseModel):
-            adjusted_prices: List[Dict[str, Any]]
-            tr_factors: List[Dict[str, Any]]
-            continuity_check_passed: bool
-            continuity_errors: List[Dict[str, Any]]
+    def get_block_outputs(self) -> Type[PriceAdjustmentOutputs]:
         return PriceAdjustmentOutputs

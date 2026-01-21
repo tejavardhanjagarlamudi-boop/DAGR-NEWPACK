@@ -4,8 +4,14 @@ from pydantic import BaseModel
 import pandas as pd
 import numpy as np
 
+class DataProfilingInputs(BaseModel):
+    validated_data: Dict[str, Any]
 
-class DataProfilingBlock(BlockTemplate):
+class DataProfilingOutputs(BaseModel):
+    quality_metrics: Dict[str, Any]
+    outlier_flags: List[Dict[str, Any]]
+
+class DataProfilingBlock(BlockTemplate[DataProfilingInputs, DataProfilingOutputs]):
     """
     Profiles data for quality metrics and identifies outliers.
     
@@ -27,7 +33,7 @@ class DataProfilingBlock(BlockTemplate):
     - Domain-specific outlier rules (e.g., extreme price movements)
     """
     
-    def execute(self, inputs: BaseModel, *args, **kwargs) -> BaseModel:
+    def execute(self, *args, **kwargs) -> DataProfilingOutputs:
         """
         Execute data profiling to generate quality metrics and identify outliers.
         
@@ -38,8 +44,8 @@ class DataProfilingBlock(BlockTemplate):
         4. Calculate data quality scores
         5. Generate outlier flags with severity levels
         """
-        output_class = self.get_block_outputs()
-        validated_data = inputs.validated_data if hasattr(inputs, 'validated_data') else {}
+        inputs = self._extract_inputs(*args, **kwargs)
+        validated_data = inputs.validated_data
         
         quality_metrics = {}
         outlier_flags = []
@@ -87,26 +93,62 @@ class DataProfilingBlock(BlockTemplate):
                     
                     outliers = prices_series[(prices_series < lower_bound) | (prices_series > upper_bound)]
                     for idx, value in outliers.items():
+                        # Convert index to int, handling various types safely
+                        if isinstance(idx, (int, np.integer)):
+                            record_idx = int(idx)
+                        elif isinstance(idx, str):
+                            # Only convert if string is numeric
+                            try:
+                                record_idx = int(idx)
+                            except (ValueError, TypeError):
+                                record_idx = 0
+                        elif hasattr(idx, '__int__'):
+                            try:
+                                # Type cast for mypy - we've checked hasattr
+                                record_idx = int(idx)  # type: ignore[call-overload]
+                            except (ValueError, TypeError):
+                                record_idx = 0
+                        else:
+                            record_idx = 0
+                        
                         outlier_flags.append({
                             "data_type": "prices",
                             "field": "adj_close",
                             "value": float(value),
                             "method": "IQR",
                             "severity": "P2",
-                            "record_index": int(idx)
+                            "record_index": record_idx
                         })
                     
                     # Z-score method
                     z_scores = np.abs((prices_series - prices_series.mean()) / prices_series.std())
                     z_outliers = prices_series[z_scores > 3]
                     for idx, value in z_outliers.items():
+                        # Convert index to int, handling various types safely
+                        if isinstance(idx, (int, np.integer)):
+                            record_idx = int(idx)
+                        elif isinstance(idx, str):
+                            # Only convert if string is numeric
+                            try:
+                                record_idx = int(idx)
+                            except (ValueError, TypeError):
+                                record_idx = 0
+                        elif hasattr(idx, '__int__'):
+                            try:
+                                # Type cast for mypy - we've checked hasattr
+                                record_idx = int(idx)  # type: ignore[call-overload]
+                            except (ValueError, TypeError):
+                                record_idx = 0
+                        else:
+                            record_idx = 0
+                        
                         outlier_flags.append({
                             "data_type": "prices",
                             "field": "adj_close",
                             "value": float(value),
                             "method": "Z-score",
                             "severity": "P2",
-                            "record_index": int(idx)
+                            "record_index": record_idx
                         })
         
         # Profile FX rates
@@ -151,18 +193,22 @@ class DataProfilingBlock(BlockTemplate):
                     scores.append(metrics['accuracy'])
                 elif 'completeness' in metrics:
                     # Average completeness
-                    comp_values = [v for v in metrics['completeness'].values() if isinstance(v, (int, float))]
+                    comp_dict = metrics['completeness']
+                    if isinstance(comp_dict, dict):
+                        comp_values = [float(v) for v in comp_dict.values() if isinstance(v, (int, float))]
+                    else:
+                        comp_values = []
                     if comp_values:
-                        scores.append(np.mean(comp_values) / 100.0)
+                        scores.append(float(np.mean(np.array(comp_values))) / 100.0)
             if scores:
-                overall_score = np.mean(scores)
+                overall_score = float(np.mean(np.array(scores)))
         
         quality_metrics['overall'] = {
             "quality_score": float(overall_score),
             "status": "good" if overall_score >= 0.95 else "fair" if overall_score >= 0.80 else "poor"
         }
         
-        return output_class(
+        return DataProfilingOutputs(
             quality_metrics=quality_metrics,
             outlier_flags=outlier_flags
         )
@@ -179,13 +225,8 @@ class DataProfilingBlock(BlockTemplate):
             "data quality improvement."
         )
     
-    def get_block_inputs(self) -> Type[BaseModel]:
-        class DataProfilingInputs(BaseModel):
-            validated_data: Dict[str, Any]
+    def get_block_inputs(self) -> Type[DataProfilingInputs]:
         return DataProfilingInputs
     
-    def get_block_outputs(self) -> Type[BaseModel]:
-        class DataProfilingOutputs(BaseModel):
-            quality_metrics: Dict[str, Any]
-            outlier_flags: List[Dict[str, Any]]
+    def get_block_outputs(self) -> Type[DataProfilingOutputs]:
         return DataProfilingOutputs

@@ -4,8 +4,15 @@ from pydantic import BaseModel
 import numpy as np
 import pandas as pd
 
+class StressTestInputs(BaseModel):
+    positions: List[Dict[str, Any]]
+    scenario_data: Dict[str, Any]  # {scenario_name: {asset_id: return} or portfolio_return}
 
-class StressTestBlock(BlockTemplate):
+class StressTestOutputs(BaseModel):
+    current_value: float
+    stress_results: Dict[str, Dict[str, float]]
+
+class StressTestBlock(BlockTemplate[StressTestInputs, StressTestOutputs]):
     """
     Applies historical stress scenarios to current portfolio to assess potential losses.
     
@@ -43,7 +50,7 @@ class StressTestBlock(BlockTemplate):
     - Regulatory compliance: Meet stress testing requirements
     """
     
-    def execute(self, inputs: BaseModel, *args, **kwargs) -> BaseModel:
+    def execute(self, *args, **kwargs) -> StressTestOutputs:
         """
         Execute stress test by applying historical scenarios to current portfolio.
         
@@ -57,10 +64,10 @@ class StressTestBlock(BlockTemplate):
            d. Calculate percentage impact
         4. Return stress test results for all scenarios
         """
-        output_class = self.get_block_outputs()
+        inputs = self._extract_inputs(*args, **kwargs)
         
-        positions = inputs.positions if hasattr(inputs, 'positions') else []
-        scenario_data = inputs.scenario_data if hasattr(inputs, 'scenario_data') else {}
+        positions = inputs.positions
+        scenario_data = inputs.scenario_data
         
         # Calculate current portfolio value
         current_value = sum(p.get('value', p.get('base_currency_value', 0)) for p in positions) if positions else 0.0
@@ -92,7 +99,7 @@ class StressTestBlock(BlockTemplate):
             elif isinstance(scenario_returns, list):
                 # List of returns (apply weighted average)
                 if len(scenario_returns) > 0:
-                    avg_return = np.mean(scenario_returns)
+                    avg_return = float(np.mean(scenario_returns))  # Convert numpy float to Python float for scalar
                     stressed_value = current_value * (1 + avg_return)
                 else:
                     stressed_value = current_value
@@ -112,7 +119,7 @@ class StressTestBlock(BlockTemplate):
                 "scenario_return": float((stressed_value / current_value - 1) * 100) if current_value > 0 else 0.0
             }
         
-        return output_class(
+        return StressTestOutputs(
             current_value=float(current_value),
             stress_results=stress_results
         )
@@ -131,14 +138,8 @@ class StressTestBlock(BlockTemplate):
             "but plausible market conditions. Used for risk assessment, capital adequacy, risk limits, and regulatory compliance."
         )
     
-    def get_block_inputs(self) -> Type[BaseModel]:
-        class StressTestInputs(BaseModel):
-            positions: List[Dict[str, Any]]
-            scenario_data: Dict[str, Any]  # {scenario_name: {asset_id: return} or portfolio_return}
+    def get_block_inputs(self) -> Type[StressTestInputs]:
         return StressTestInputs
     
-    def get_block_outputs(self) -> Type[BaseModel]:
-        class StressTestOutputs(BaseModel):
-            current_value: float
-            stress_results: Dict[str, Dict[str, float]]
+    def get_block_outputs(self) -> Type[StressTestOutputs]:
         return StressTestOutputs

@@ -5,8 +5,19 @@ import numpy as np
 import pandas as pd
 from datetime import datetime, timedelta
 
+class ReturnsCalculationInputs(BaseModel):
+    adjusted_prices: List[Dict[str, Any]]
+    positions: List[Dict[str, Any]]
+    transactions: List[Dict[str, Any]] = []
+    base_ccy: str
 
-class ReturnsCalculationBlock(BlockTemplate):
+class ReturnsCalculationOutputs(BaseModel):
+    daily_returns: List[Dict[str, Any]]
+    period_returns: Dict[str, float]
+    twrr_returns: List[Dict[str, Any]]
+    portfolio_returns: List[Dict[str, Any]]
+
+class ReturnsCalculationBlock(BlockTemplate[ReturnsCalculationInputs, ReturnsCalculationOutputs]):
     """
     Calculates absolute returns using Holding Period Return (HPR) and Time-Weighted Return (TWRR) methods.
     
@@ -34,7 +45,7 @@ class ReturnsCalculationBlock(BlockTemplate):
     - Boundary rule prevents double-counting of cash flows near period boundaries
     """
     
-    def execute(self, inputs: BaseModel, *args, **kwargs) -> BaseModel:
+    def execute(self, *args, **kwargs) -> ReturnsCalculationOutputs:
         """
         Execute returns calculation with HPR and TWRR methods.
         
@@ -48,15 +59,15 @@ class ReturnsCalculationBlock(BlockTemplate):
         7. Calculate portfolio-weighted returns
         8. Return daily and period-based returns
         """
-        output_class = self.get_block_outputs()
+        inputs = self._extract_inputs(*args, **kwargs)
         
-        adjusted_prices = inputs.adjusted_prices if hasattr(inputs, 'adjusted_prices') else []
-        positions = inputs.positions if hasattr(inputs, 'positions') else []
-        transactions = inputs.transactions if hasattr(inputs, 'transactions') else []
-        base_ccy = inputs.base_ccy if hasattr(inputs, 'base_ccy') else 'USD'
+        adjusted_prices = inputs.adjusted_prices
+        positions = inputs.positions
+        transactions = inputs.transactions
+        base_ccy = inputs.base_ccy
         
         if not adjusted_prices:
-            return output_class(
+            return ReturnsCalculationOutputs(
                 daily_returns=[],
                 period_returns={},
                 twrr_returns=[],
@@ -204,23 +215,23 @@ class ReturnsCalculationBlock(BlockTemplate):
                 # YTD return
                 ytd_data = returns_df[returns_df['date'] >= year_start]
                 if len(ytd_data) > 0:
-                    ytd_returns = ytd_data['portfolio_return'].values
-                    ytd_total = np.prod(1 + ytd_returns) - 1
-                    period_returns['YTD'] = float(ytd_total)
+                    ytd_returns = np.array(ytd_data['portfolio_return'].values)  # Convert once at input
+                    ytd_total = np.prod(1 + ytd_returns) - 1  # Keep as numpy during calculation
+                    period_returns['YTD'] = float(ytd_total)  # Convert to Python float only at output
                 
                 # MTD return
                 mtd_data = returns_df[returns_df['date'] >= month_start]
                 if len(mtd_data) > 0:
-                    mtd_returns = mtd_data['portfolio_return'].values
-                    mtd_total = np.prod(1 + mtd_returns) - 1
-                    period_returns['MTD'] = float(mtd_total)
+                    mtd_returns = np.array(mtd_data['portfolio_return'].values)  # Convert once at input
+                    mtd_total = np.prod(1 + mtd_returns) - 1  # Keep as numpy during calculation
+                    period_returns['MTD'] = float(mtd_total)  # Convert to Python float only at output
                 
                 # ITD (Inception to Date) return
-                itd_returns = returns_df['portfolio_return'].values
-                itd_total = np.prod(1 + itd_returns) - 1
-                period_returns['ITD'] = float(itd_total)
+                itd_returns = np.array(returns_df['portfolio_return'].values)  # Convert once at input
+                itd_total = np.prod(1 + itd_returns) - 1  # Keep as numpy during calculation
+                period_returns['ITD'] = float(itd_total)  # Convert to Python float only at output
         
-        return output_class(
+        return ReturnsCalculationOutputs(
             daily_returns=daily_returns,
             period_returns=period_returns,
             twrr_returns=twrr_returns,
@@ -241,18 +252,8 @@ class ReturnsCalculationBlock(BlockTemplate):
             "position values. Provides daily returns, period returns (MTD/YTD/ITD), and TWRR series."
         )
     
-    def get_block_inputs(self) -> Type[BaseModel]:
-        class ReturnsCalculationInputs(BaseModel):
-            adjusted_prices: List[Dict[str, Any]]
-            positions: List[Dict[str, Any]]
-            transactions: List[Dict[str, Any]] = []
-            base_ccy: str
+    def get_block_inputs(self) -> Type[ReturnsCalculationInputs]:
         return ReturnsCalculationInputs
     
-    def get_block_outputs(self) -> Type[BaseModel]:
-        class ReturnsCalculationOutputs(BaseModel):
-            daily_returns: List[Dict[str, Any]]
-            period_returns: Dict[str, float]
-            twrr_returns: List[Dict[str, Any]]
-            portfolio_returns: List[Dict[str, Any]]
+    def get_block_outputs(self) -> Type[ReturnsCalculationOutputs]:
         return ReturnsCalculationOutputs

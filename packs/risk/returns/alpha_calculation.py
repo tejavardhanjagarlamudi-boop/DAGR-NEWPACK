@@ -4,8 +4,19 @@ from pydantic import BaseModel
 import numpy as np
 import pandas as pd
 
+class AlphaCalculationInputs(BaseModel):
+    portfolio_returns: List[float]
+    benchmark_returns: List[float]
+    risk_free_rate: float = 0.0
+    beta_window: int = 252
 
-class AlphaCalculationBlock(BlockTemplate):
+class AlphaCalculationOutputs(BaseModel):
+    alpha_value: float
+    alpha_daily: float
+    active_return: float
+    beta: float
+
+class AlphaCalculationBlock(BlockTemplate[AlphaCalculationInputs, AlphaCalculationOutputs]):
     """
     Calculates Jensen alpha vs benchmark using portfolio and benchmark returns with risk-free rate adjustment.
     
@@ -34,7 +45,7 @@ class AlphaCalculationBlock(BlockTemplate):
     - Alpha of zero: Portfolio performed as expected given its beta
     """
     
-    def execute(self, inputs: BaseModel, *args, **kwargs) -> BaseModel:
+    def execute(self, *args, **kwargs) -> AlphaCalculationOutputs:
         """
         Execute Jensen alpha calculation with beta estimation.
         
@@ -48,17 +59,17 @@ class AlphaCalculationBlock(BlockTemplate):
         7. Annualize alpha
         8. Return alpha, active return, and beta
         """
-        output_class = self.get_block_outputs()
+        inputs = self._extract_inputs(*args, **kwargs)
         
-        portfolio_returns = np.array(inputs.portfolio_returns) if hasattr(inputs, 'portfolio_returns') and inputs.portfolio_returns else np.array([])
-        benchmark_returns = np.array(inputs.benchmark_returns) if hasattr(inputs, 'benchmark_returns') and inputs.benchmark_returns else np.array([])
-        risk_free_rate = inputs.risk_free_rate if hasattr(inputs, 'risk_free_rate') else 0.0
-        beta_window = inputs.beta_window if hasattr(inputs, 'beta_window') else 252
+        portfolio_returns = np.array(inputs.portfolio_returns) if inputs.portfolio_returns else np.array([])
+        benchmark_returns = np.array(inputs.benchmark_returns) if inputs.benchmark_returns else np.array([])
+        risk_free_rate = inputs.risk_free_rate
+        beta_window = inputs.beta_window
         
         # Ensure arrays are aligned and same length
         min_length = min(len(portfolio_returns), len(benchmark_returns))
         if min_length == 0:
-            return output_class(
+            return AlphaCalculationOutputs(
                 alpha_value=0.0,
                 alpha_daily=0.0,
                 active_return=0.0,
@@ -74,7 +85,7 @@ class AlphaCalculationBlock(BlockTemplate):
             benchmark_returns = benchmark_returns[-beta_window:]
         
         if len(portfolio_returns) < 2:
-            return output_class(
+            return AlphaCalculationOutputs(
                 alpha_value=0.0,
                 alpha_daily=0.0,
                 active_return=0.0,
@@ -100,7 +111,7 @@ class AlphaCalculationBlock(BlockTemplate):
         # Annualize alpha (assuming daily returns, 252 trading days)
         alpha_annual = alpha_daily * 252
         
-        return output_class(
+        return AlphaCalculationOutputs(
             alpha_value=float(alpha_annual),
             alpha_daily=float(alpha_daily),
             active_return=float(active_return),
@@ -121,18 +132,8 @@ class AlphaCalculationBlock(BlockTemplate):
             "risk-adjusted outperformance, negative alpha indicates underperformance."
         )
     
-    def get_block_inputs(self) -> Type[BaseModel]:
-        class AlphaCalculationInputs(BaseModel):
-            portfolio_returns: List[float]
-            benchmark_returns: List[float]
-            risk_free_rate: float = 0.0
-            beta_window: int = 252
+    def get_block_inputs(self) -> Type[AlphaCalculationInputs]:
         return AlphaCalculationInputs
     
-    def get_block_outputs(self) -> Type[BaseModel]:
-        class AlphaCalculationOutputs(BaseModel):
-            alpha_value: float
-            alpha_daily: float
-            active_return: float
-            beta: float
+    def get_block_outputs(self) -> Type[AlphaCalculationOutputs]:
         return AlphaCalculationOutputs
