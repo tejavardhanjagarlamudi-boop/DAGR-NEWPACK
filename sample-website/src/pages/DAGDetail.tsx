@@ -11,6 +11,8 @@ import type {
 } from '../client'
 import { Button } from '../components/ui/button'
 import { ArrowLeft, Play, Loader2, CheckCircle2, XCircle, AlertCircle } from 'lucide-react'
+import { Card, CardHeader, CardTitle, CardContent, CardDescription, CardFooter } from '../components/ui/card'
+import { Badge } from '../components/ui/badge'
 
 export default function DAGDetail() {
   const { dagId } = useParams<{ dagId: string }>()
@@ -85,6 +87,21 @@ export default function DAGDetail() {
     }
   }
 
+  const getStatusBadge = (status: ExecutionStatus) => {
+    switch (status) {
+      case 'COMPLETED':
+        return <Badge variant="default" className="bg-green-500 hover:bg-green-600">Completed</Badge>
+      case 'FAILED':
+        return <Badge variant="destructive">Failed</Badge>
+      case 'RUNNING':
+        return <Badge variant="outline" className="text-blue-500 border-blue-500 gap-1"><Loader2 className="size-3 animate-spin" /> Running</Badge>
+      case 'PENDING':
+        return <Badge variant="secondary">Pending</Badge>
+      default:
+        return <Badge variant="outline">{status}</Badge>
+    }
+  }
+
   const getStatusIcon = (status: ExecutionStatus) => {
     switch (status) {
       case 'COMPLETED':
@@ -118,7 +135,10 @@ export default function DAGDetail() {
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
-        <div className="text-muted-foreground">Loading DAG details...</div>
+        <div className="flex items-center gap-2 text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" />
+          Loading DAG details...
+        </div>
       </div>
     )
   }
@@ -126,37 +146,41 @@ export default function DAGDetail() {
   if (error && !dagInfo) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[400px] gap-4">
-        <div className="text-destructive">Error: {error}</div>
-        <Button onClick={() => navigate('/dags')}>Back to DAGs</Button>
+        <div className="text-destructive font-medium">Error: {error}</div>
+        <Button onClick={() => navigate('/dags')} variant="outline">Back to DAGs</Button>
       </div>
     )
   }
 
   return (
-    <div>
-      <div className="mb-6">
+    <div className="max-w-4xl mx-auto space-y-8">
+      <div className="space-y-4">
         <Button
           variant="ghost"
           onClick={() => navigate('/dags')}
-          className="mb-4 gap-2"
+          className="-ml-2 gap-2 text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="size-4" />
           Back to DAGs
         </Button>
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-3xl font-bold mb-2">{dagId}</h1>
+            <h1 className="text-4xl font-bold tracking-tight mb-2">{dagId}</h1>
             {dagInfo && (
               <div className="flex gap-4 text-sm text-muted-foreground">
-                <span>{dagInfo.node_count} nodes</span>
-                <span>{dagInfo.edge_count} edges</span>
+                <span className="flex items-center gap-1.5 font-medium border-r pr-4 border-border">
+                  {dagInfo.node_count} nodes
+                </span>
+                <span className="font-medium pr-4 border-r border-border">
+                   {dagInfo.edge_count} edges
+                </span>
               </div>
             )}
           </div>
           <Button
             onClick={handleExecute}
             disabled={executing}
-            className="gap-2"
+            className="gap-2 px-8"
           >
             {executing ? (
               <>
@@ -174,83 +198,90 @@ export default function DAGDetail() {
       </div>
 
       {error && (
-        <div className="mb-6 p-4 border border-destructive/50 bg-destructive/10 rounded-lg">
-          <div className="flex items-center gap-2 text-destructive">
-            <XCircle className="size-5" />
-            <div>
-              <div className="font-semibold">Execution Error</div>
-              <div className="text-sm mt-1">{error}</div>
+        <Card className="border-destructive/50 bg-destructive/5 overflow-hidden">
+          <CardHeader className="flex flex-row items-center gap-4 py-4">
+            <XCircle className="size-6 text-destructive shrink-0" />
+            <div className="space-y-1">
+              <CardTitle className="text-lg text-destructive">Execution Error</CardTitle>
+              <CardDescription className="text-destructive/80">{error}</CardDescription>
             </div>
-          </div>
-        </div>
+          </CardHeader>
+        </Card>
       )}
 
       {executionResult && (
-        <div className="space-y-6">
-          <div className="border border-border rounded-lg p-6 bg-card">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-xl font-semibold">Execution Results</h2>
-              <div className={`flex items-center gap-2 font-medium ${getStatusColor(executionResult.status)}`}>
-                {getStatusIcon(executionResult.status)}
-                {executionResult.status}
+        <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between">
+              <div className="space-y-1">
+                <CardTitle>Execution Summary</CardTitle>
+                {executionResult.total_execution_time_ms && (
+                  <CardDescription>
+                    Took {executionResult.total_execution_time_ms}ms to complete
+                  </CardDescription>
+                )}
               </div>
-            </div>
-            {executionResult.total_execution_time_ms && (
-              <div className="text-sm text-muted-foreground mb-4">
-                Total execution time: {executionResult.total_execution_time_ms}ms
-              </div>
-            )}
-            {executionResult.execution_order && executionResult.execution_order.length > 0 && (
-              <div className="mb-4">
-                <div className="text-sm font-medium mb-2">Execution Order:</div>
-                <div className="flex flex-wrap gap-2">
-                  {executionResult.execution_order.map((nodeId, idx) => (
-                    <span
-                      key={nodeId}
-                      className="px-2 py-1 bg-secondary rounded text-sm"
-                    >
-                      {idx + 1}. {nodeId}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div className="border border-border rounded-lg p-6 bg-card">
-            <h3 className="text-lg font-semibold mb-4">Node Results</h3>
-            <div className="space-y-4">
-              {Object.entries(executionResult.results).map(([nodeId, result]) => (
-                <div
-                  key={nodeId}
-                  className="border border-border rounded-lg p-4 bg-background"
-                >
-                  <div className="flex items-center justify-between mb-2">
-                    <div className="font-medium">{nodeId}</div>
-                    <div className={`flex items-center gap-2 text-sm ${getStatusColor(result.status)}`}>
-                      {getStatusIcon(result.status)}
-                      {result.status}
-                    </div>
+              {getStatusBadge(executionResult.status)}
+            </CardHeader>
+            <CardContent>
+              {executionResult.execution_order && executionResult.execution_order.length > 0 && (
+                <div className="space-y-4">
+                  <div className="text-sm font-semibold tracking-tight uppercase text-muted-foreground">Execution Order</div>
+                  <div className="flex flex-wrap gap-2">
+                    {executionResult.execution_order.map((nodeId, idx) => (
+                      <Badge
+                        key={nodeId}
+                        variant="secondary"
+                        className="font-mono text-xs px-2.5 py-1"
+                      >
+                        <span className="opacity-50 mr-1.5">{idx + 1}.</span>
+                        {nodeId}
+                      </Badge>
+                    ))}
                   </div>
-                  {result.error && (
-                    <div className="mt-2 p-2 bg-destructive/10 border border-destructive/50 rounded text-sm text-destructive">
-                      {result.error}
-                    </div>
-                  )}
-                  {result.outputs && (
-                    <div className="mt-2">
-                      <div className="text-sm font-medium mb-1">Outputs:</div>
-                      <pre className="text-xs bg-muted p-3 rounded overflow-auto max-h-64">
-                        {JSON.stringify(result.outputs, null, 2)}
-                      </pre>
-                    </div>
-                  )}
-                  {result.execution_time_ms && (
-                    <div className="mt-2 text-xs text-muted-foreground">
-                      Execution time: {result.execution_time_ms}ms
-                    </div>
-                  )}
                 </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <div className="space-y-4">
+            <h3 className="text-xl font-semibold tracking-tight">Node Results</h3>
+            <div className="grid gap-4">
+              {Object.entries(executionResult.results).map(([nodeId, result]) => (
+                <Card key={nodeId} className="overflow-hidden">
+                  <CardHeader className="py-4 bg-muted/30">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                         <div className="size-2 rounded-full bg-primary/20" />
+                         <span className="font-mono font-bold">{nodeId}</span>
+                      </div>
+                      <div className={`flex items-center gap-2 text-sm font-medium ${getStatusColor(result.status)}`}>
+                        {getStatusIcon(result.status)}
+                        {result.status}
+                      </div>
+                    </div>
+                  </CardHeader>
+                  <CardContent className="pt-4 space-y-4">
+                    {result.error && (
+                      <div className="p-3 bg-destructive/10 border border-destructive/20 rounded-md text-sm text-destructive font-medium">
+                        {result.error}
+                      </div>
+                    )}
+                    {result.outputs && (
+                      <div className="space-y-2">
+                        <div className="text-xs font-semibold uppercase text-muted-foreground tracking-wider">Outputs</div>
+                        <pre className="text-xs bg-muted/50 p-4 rounded-lg overflow-auto max-h-64 font-mono border border-border">
+                          {JSON.stringify(result.outputs, null, 2)}
+                        </pre>
+                      </div>
+                    )}
+                  </CardContent>
+                  <CardFooter className="py-2.5 bg-muted/10 border-t text-[10px] text-muted-foreground flex justify-end">
+                    {result.execution_time_ms && (
+                      <span>Time: {result.execution_time_ms}ms</span>
+                    )}
+                  </CardFooter>
+                </Card>
               ))}
             </div>
           </div>
@@ -258,9 +289,13 @@ export default function DAGDetail() {
       )}
 
       {!executionResult && !error && (
-        <div className="text-center py-12 text-muted-foreground">
-          Click "Execute DAG" to run this DAG and see the results
-        </div>
+        <Card className="flex flex-col items-center justify-center p-16 text-center border-dashed bg-muted/5">
+          <Play className="size-12 text-muted mb-4 opacity-20" />
+          <CardTitle className="mb-2 text-muted-foreground">Ready for Execution</CardTitle>
+          <CardDescription>
+            Click "Execute DAG" to run this DAG and see individual node results
+          </CardDescription>
+        </Card>
       )}
     </div>
   )

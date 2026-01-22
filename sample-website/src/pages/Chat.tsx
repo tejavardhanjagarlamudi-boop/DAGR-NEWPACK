@@ -1,6 +1,8 @@
 import { useState, useRef, useEffect } from 'react'
 import { Button } from '../components/ui/button'
-import { Send, Loader2 } from 'lucide-react'
+import { Send, Loader2, MessageSquare, Zap, ZapOff } from 'lucide-react'
+import { Card, CardContent, CardFooter } from '../components/ui/card'
+import { Badge } from '../components/ui/badge'
 
 interface Message {
   id: string
@@ -168,61 +170,70 @@ export default function Chat() {
   }
 
   return (
-    <div className="flex flex-col h-[calc(100vh-200px)] max-w-4xl mx-auto">
-      <div className="mb-6">
-        <h1 className="text-3xl font-bold mb-2">Chat Interface</h1>
+    <div className="flex flex-col h-[calc(100vh-140px)] max-w-5xl mx-auto space-y-6">
+      <div className="flex flex-col gap-1">
+        <h1 className="text-3xl font-bold tracking-tight">Chat Interface</h1>
         <p className="text-muted-foreground">
           Ask questions and get responses via WebSocket streaming
         </p>
       </div>
 
-      <div className="flex-1 border border-border rounded-lg bg-card flex flex-col overflow-hidden">
-        {/* Connection Status */}
-        <div className="border-b border-border px-4 py-2 flex items-center justify-between bg-muted/50">
-          <div className="flex items-center gap-2">
-            <div
-              className={`size-2 rounded-full ${
-                isConnected ? 'bg-green-500' : isConnecting ? 'bg-yellow-500' : 'bg-red-500'
-              }`}
-            />
-            <span className="text-sm text-muted-foreground">
-              {isConnected
-                ? 'Connected'
-                : isConnecting
-                ? 'Connecting...'
-                : 'Disconnected'}
-            </span>
+      <Card className="flex-1 flex flex-col overflow-hidden shadow-lg border-muted/60 relative">
+        {/* Connection Status Header */}
+        <div className="border-b border-border px-6 py-3 flex items-center justify-between bg-muted/30 backdrop-blur-sm z-10">
+          <div className="flex items-center gap-3">
+             <div className="relative">
+                <div className={`size-3 rounded-full ${isConnected ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.6)]' : isConnecting ? 'bg-yellow-500 animate-pulse' : 'bg-destructive'}`} />
+                {isConnected && <div className="absolute inset-0 size-3 rounded-full bg-green-500 animate-ping opacity-30" />}
+             </div>
+             <div className="flex flex-col">
+                <span className="text-sm font-semibold tracking-tight leading-none mb-0.5">
+                  {isConnected ? 'Active Session' : isConnecting ? 'Connecting...' : 'Offline'}
+                </span>
+                <span className="text-[10px] text-muted-foreground uppercase tracking-widest font-bold">
+                  WebSocket Status
+                </span>
+             </div>
           </div>
-          {!isConnected && !isConnecting && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={connectWebSocket}
-            >
-              Connect
-            </Button>
-          )}
-          {isConnected && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={disconnectWebSocket}
-            >
-              Disconnect
-            </Button>
-          )}
+          <div className="flex gap-2">
+            {!isConnected && !isConnecting && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={connectWebSocket}
+                className="h-8 gap-2 font-medium"
+              >
+                <Zap className="size-3.5" />
+                Connect
+              </Button>
+            )}
+            {isConnected && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={disconnectWebSocket}
+                className="h-8 gap-2 font-medium text-destructive hover:text-destructive"
+              >
+                <ZapOff className="size-3.5" />
+                Disconnect
+              </Button>
+            )}
+          </div>
         </div>
 
-        {/* Messages */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-4">
+        {/* Messages area */}
+        <CardContent className="flex-1 overflow-y-auto p-6 space-y-6 bg-linear-to-b from-background to-muted/5">
           {messages.length === 0 ? (
-            <div className="flex items-center justify-center h-full text-muted-foreground">
-              <div className="text-center">
-                <p className="mb-2">No messages yet</p>
-                <p className="text-sm">
+            <div className="flex flex-col items-center justify-center h-full text-balance text-center space-y-4 opacity-50">
+              <div className="size-16 rounded-full bg-muted flex items-center justify-center">
+                 <MessageSquare className="size-8 text-muted-foreground" />
+              </div>
+              <div className="max-w-[280px]">
+                <p className="font-semibold text-foreground">No messages yet</p>
+                <p className="text-sm text-muted-foreground mt-1">
                   {isConnected
-                    ? 'Start a conversation by typing a message below'
-                    : 'Click "Connect" to establish a WebSocket connection'}
+                    ? 'Start a conversation by typing a message below. I can help with DAGs and Blocks.'
+                    : 'Establish a connection to start chatting with the assistant.'}
                 </p>
               </div>
             </div>
@@ -230,74 +241,82 @@ export default function Chat() {
             messages.map((message) => (
               <div
                 key={message.id}
-                className={`flex ${
+                className={`flex w-full animate-in fade-in slide-in-from-bottom-2 duration-300 ${
                   message.role === 'user' ? 'justify-end' : 'justify-start'
                 }`}
               >
                 <div
-                  className={`max-w-[80%] rounded-lg p-3 ${
+                  className={`max-w-[85%] sm:max-w-[75%] px-4 py-3 shadow-sm ${
                     message.role === 'user'
-                      ? 'bg-primary text-primary-foreground'
-                      : 'bg-muted text-foreground'
+                      ? 'bg-primary text-primary-foreground rounded-2xl rounded-tr-none'
+                      : 'bg-card border border-border rounded-2xl rounded-tl-none'
                   }`}
                 >
-                  <div className="whitespace-pre-wrap break-words">
+                  <div className="text-sm leading-relaxed whitespace-pre-wrap wrap-break-word">
                     {message.content}
                   </div>
                   <div
-                    className={`text-xs mt-1 ${
+                    className={`text-[10px] mt-2 font-medium flex items-center gap-1.5 ${
                       message.role === 'user'
-                        ? 'text-primary-foreground/70'
-                        : 'text-muted-foreground'
+                        ? 'text-primary-foreground/60'
+                        : 'text-muted-foreground/60'
                     }`}
                   >
-                    {message.timestamp.toLocaleTimeString()}
+                    {message.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                   </div>
                 </div>
               </div>
             ))
           )}
           {isLoading && (
-            <div className="flex justify-start">
-              <div className="bg-muted rounded-lg p-3">
-                <Loader2 className="size-4 animate-spin text-muted-foreground" />
+            <div className="flex justify-start animate-in fade-in duration-300">
+              <div className="bg-card border border-border rounded-2xl rounded-tl-none px-4 py-3 flex items-center gap-3">
+                <Loader2 className="size-4 animate-spin text-primary" />
+                <span className="text-sm text-muted-foreground animate-pulse">Assistant is thinking...</span>
               </div>
             </div>
           )}
           <div ref={messagesEndRef} />
-        </div>
+        </CardContent>
 
-        {/* Input */}
-        <div className="border-t border-border p-4">
-          <div className="flex gap-2">
+        {/* Input Footer */}
+        <CardFooter className="p-4 bg-muted/20 border-t border-border backdrop-blur-sm">
+          <div className="relative w-full group">
             <textarea
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              onKeyPress={handleKeyPress}
+              onKeyDown={handleKeyPress}
               placeholder={
                 isConnected
-                  ? 'Type your message... (Press Enter to send)'
-                  : 'Connect to start chatting...'
+                  ? 'Ask anything... (Enter to send)'
+                  : 'Connect to establish session...'
               }
               disabled={!isConnected && !isConnecting}
-              className="flex-1 min-h-[60px] max-h-[200px] p-3 border border-border rounded-lg bg-background text-foreground resize-none focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full min-h-[56px] max-h-[160px] pl-4 pr-14 py-4 rounded-xl bg-background border border-muted/80 shadow-inner resize-none focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary/40 transition-all disabled:opacity-50 disabled:cursor-not-allowed text-sm"
             />
-            <Button
-              onClick={handleSend}
-              disabled={!input.trim() || isLoading || (!isConnected && !isConnecting)}
-              className="gap-2"
-            >
-              <Send className="size-4" />
-              Send
-            </Button>
+            <div className="absolute right-3 bottom-3 flex items-center gap-2">
+               <Button
+                size="icon"
+                onClick={handleSend}
+                disabled={!input.trim() || isLoading || (!isConnected && !isConnecting)}
+                className="size-10 rounded-lg shrink-0 transition-transform active:scale-95"
+              >
+                <Send className="size-4" />
+              </Button>
+            </div>
           </div>
-          <div className="mt-2 text-xs text-muted-foreground">
-            {isConnected
-              ? 'WebSocket connected. Messages will stream in real-time.'
-              : 'WebSocket API not yet available. This is a preview interface.'}
+        </CardFooter>
+        {!isConnected && !isConnecting && (
+          <div className="absolute inset-0 bg-background/40 backdrop-blur-[2px] z-0 flex items-center justify-center pointer-events-none">
+             <Badge variant="outline" className="bg-background/80 shadow-lg px-4 py-1.5 border-dashed pointer-events-auto cursor-help">
+                WebSocket connection required
+             </Badge>
           </div>
-        </div>
-      </div>
+        )}
+      </Card>
+      <p className="text-[10px] text-center text-muted-foreground uppercase tracking-wider font-bold opacity-60">
+         Streaming Data Pipeline Preview Model
+      </p>
     </div>
   )
 }

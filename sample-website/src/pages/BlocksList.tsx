@@ -4,6 +4,7 @@ import { listPacksPacksGet, listBlocksInPackPacksPackNameBlocksGet } from '../cl
 import type { PackInfo, BlockInfo } from '../client'
 import { Button } from '../components/ui/button'
 import { Package, ArrowRight, Loader2 } from 'lucide-react'
+import { Card, CardHeader, CardTitle, CardContent, CardFooter } from '../components/ui/card'
 
 interface PackWithBlocks extends PackInfo {
   blocks: BlockInfo[]
@@ -115,62 +116,62 @@ export default function BlocksList() {
   const totalBlocks = packsWithBlocks.reduce((sum, pack) => sum + pack.blocks.length, 0)
 
   return (
-    <div>
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold mb-2">Blocks</h1>
+    <div className="space-y-8">
+      <div>
+        <h1 className="text-3xl font-bold tracking-tight mb-2">Blocks</h1>
         <p className="text-muted-foreground">
           Browse and execute blocks from all available packs ({totalBlocks} blocks across {packsWithBlocks.length} packs)
         </p>
       </div>
 
       {packsWithBlocks.length === 0 ? (
-        <div className="text-center py-12 text-muted-foreground">
+        <Card className="flex items-center justify-center p-12 text-muted-foreground">
           No packs found
-        </div>
+        </Card>
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-12">
           {packsWithBlocks.map((pack) => (
-            <div key={pack.name} className="border border-border rounded-lg p-6 bg-card">
-              <div className="flex items-center justify-between mb-4">
+            <div key={pack.name} className="space-y-4">
+              <div className="flex items-center justify-between pb-2 border-b border-border">
                 <div className="flex items-center gap-2">
                   <Package className="size-5 text-primary" />
-                  <h2 className="text-xl font-semibold">{pack.name}</h2>
-                  <span className="text-sm text-muted-foreground">
-                    ({pack.blocks.length} {pack.blocks.length === 1 ? 'block' : 'blocks'})
+                  <h2 className="text-2xl font-semibold tracking-tight">{pack.name}</h2>
+                  <span className="text-sm font-medium px-2 py-0.5 rounded-full bg-secondary text-secondary-foreground">
+                    {pack.blocks.length} {pack.blocks.length === 1 ? 'block' : 'blocks'}
                   </span>
                 </div>
               </div>
 
               {pack.loading ? (
-                <div className="flex items-center gap-2 text-muted-foreground py-4">
+                <div className="flex items-center gap-2 text-muted-foreground py-8 justify-center">
                   <Loader2 className="size-4 animate-spin" />
-                  Loading blocks...
+                  Loading blocks for {pack.name}...
                 </div>
               ) : pack.blocks.length === 0 ? (
-                <div className="text-sm text-muted-foreground py-4">
+                <Card className="flex items-center justify-center p-8 text-muted-foreground border-dashed">
                   No blocks found in this pack
-                </div>
+                </Card>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                   {pack.blocks.map((block) => (
-                    <Link
-                      key={block.id}
-                      to={`/blocks/${pack.name}/${block.id}`}
-                      className="block"
-                    >
-                      <div className="border border-border rounded-lg p-4 hover:bg-accent transition-colors cursor-pointer h-full">
-                        <div className="flex items-start justify-between mb-2">
-                          <h3 className="font-medium">{block.name}</h3>
-                        </div>
-                        <p className="text-sm text-muted-foreground mb-3 line-clamp-2">
-                          {block.description}
+                    <Card key={block.id} className="flex flex-col hover:border-primary/50 transition-colors">
+                      <CardHeader>
+                        <CardTitle className="text-lg">{block.name}</CardTitle>
+                      </CardHeader>
+                      <CardContent className="flex-1">
+                        <p className="text-sm text-muted-foreground line-clamp-3">
+                          {block.description || 'No description provided.'}
                         </p>
-                        <Button variant="outline" size="sm" className="w-full gap-2">
-                          Execute
-                          <ArrowRight className="size-3" />
-                        </Button>
-                      </div>
-                    </Link>
+                      </CardContent>
+                      <CardFooter>
+                        <Link to={`/blocks/${pack.name}/${block.id}`} className="w-full">
+                          <Button variant="outline" size="sm" className="w-full gap-2 font-medium">
+                            Execute Block
+                            <ArrowRight className="size-3" />
+                          </Button>
+                        </Link>
+                      </CardFooter>
+                    </Card>
                   ))}
                 </div>
               )}

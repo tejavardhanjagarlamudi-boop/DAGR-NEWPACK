@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom'
 import { listPredefinedDagsDagsGet } from '../client'
 import type { PredefinedDagInfo } from '../client'
 import { Button } from '../components/ui/button'
-import { Workflow, ArrowRight } from 'lucide-react'
+import { Workflow, ArrowRight, Loader2 } from 'lucide-react'
+import { Card, CardHeader, CardTitle, CardContent, CardFooter } from '../components/ui/card'
 
 export default function DAGsList() {
   const [dags, setDags] = useState<PredefinedDagInfo[]>([])
@@ -42,7 +43,10 @@ export default function DAGsList() {
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
-        <div className="text-muted-foreground">Loading DAGs...</div>
+        <div className="flex items-center gap-2 text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" />
+          Loading DAGs...
+        </div>
       </div>
     )
   }
@@ -57,49 +61,49 @@ export default function DAGsList() {
   }
 
   return (
-    <div>
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold mb-2">Predefined DAGs</h1>
+    <div className="space-y-8">
+      <div>
+        <h1 className="text-3xl font-bold tracking-tight mb-2">Predefined DAGs</h1>
         <p className="text-muted-foreground">
           Browse and execute predefined DAGs from the library
         </p>
       </div>
 
       {dags.length === 0 ? (
-        <div className="text-center py-12 text-muted-foreground">
+        <Card className="flex items-center justify-center p-12 text-muted-foreground">
           No predefined DAGs found
-        </div>
+        </Card>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {dags.map((dag) => (
-            <Link
-              key={dag.dag_id}
-              to={`/dags/${dag.dag_id}`}
-              className="block"
-            >
-              <div className="border border-border rounded-lg p-6 hover:bg-accent transition-colors cursor-pointer h-full">
-                <div className="flex items-start justify-between mb-4">
-                  <div className="flex items-center gap-2">
-                    <Workflow className="size-5 text-primary" />
-                    <h2 className="text-xl font-semibold">{dag.dag_id}</h2>
-                  </div>
+            <Card key={dag.dag_id} className="flex flex-col hover:border-primary/50 transition-colors">
+              <CardHeader>
+                <div className="flex items-center gap-2">
+                  <Workflow className="size-5 text-primary" />
+                  <CardTitle className="text-xl">{dag.dag_id}</CardTitle>
                 </div>
-                <div className="space-y-2 text-sm text-muted-foreground mb-4">
-                  <div className="flex items-center gap-2">
+              </CardHeader>
+              <CardContent className="flex-1">
+                <div className="space-y-2 text-sm text-muted-foreground">
+                  <div className="flex items-center justify-between">
                     <span className="font-medium">Nodes:</span>
                     <span>{dag.node_count}</span>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center justify-between">
                     <span className="font-medium">Edges:</span>
                     <span>{dag.edge_count}</span>
                   </div>
                 </div>
-                <Button variant="outline" className="w-full gap-2">
-                  View & Execute
-                  <ArrowRight className="size-4" />
-                </Button>
-              </div>
-            </Link>
+              </CardContent>
+              <CardFooter>
+                <Link to={`/dags/${dag.dag_id}`} className="w-full">
+                  <Button variant="outline" className="w-full gap-2">
+                    View & Execute
+                    <ArrowRight className="size-4" />
+                  </Button>
+                </Link>
+              </CardFooter>
+            </Card>
           ))}
         </div>
       )}

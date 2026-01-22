@@ -3,7 +3,9 @@ import { useParams, useNavigate } from 'react-router-dom'
 import { listBlocksInPackPacksPackNameBlocksGet, executeDagExecutePost } from '../client'
 import type { BlockInfo, DagExecutionResponse, ExecutionStatus } from '../client'
 import { Button } from '../components/ui/button'
-import { ArrowLeft, Play, Loader2, CheckCircle2, XCircle, AlertCircle } from 'lucide-react'
+import { ArrowLeft, Play, Loader2, XCircle, AlertCircle } from 'lucide-react'
+import { Card, CardHeader, CardTitle, CardContent, CardDescription, CardFooter } from '../components/ui/card'
+import { Badge } from '../components/ui/badge'
 
 export default function BlockDetail() {
   const { packName, blockId } = useParams<{ packName: string; blockId: string }>()
@@ -136,40 +138,29 @@ export default function BlockDetail() {
     }
   }
 
-  const getStatusIcon = (status: ExecutionStatus) => {
+  const getStatusBadge = (status: ExecutionStatus) => {
     switch (status) {
       case 'COMPLETED':
-        return <CheckCircle2 className="size-4 text-green-500" />
+        return <Badge className="bg-green-500 hover:bg-green-600">Completed</Badge>
       case 'FAILED':
-        return <XCircle className="size-4 text-red-500" />
+        return <Badge variant="destructive">Failed</Badge>
       case 'RUNNING':
-        return <Loader2 className="size-4 text-blue-500 animate-spin" />
+        return <Badge variant="outline" className="text-blue-500 border-blue-500 gap-1"><Loader2 className="size-3 animate-spin" /> Running</Badge>
       case 'PENDING':
-        return <AlertCircle className="size-4 text-yellow-500" />
+        return <Badge variant="secondary">Pending</Badge>
       default:
-        return <AlertCircle className="size-4 text-gray-500" />
+        return <Badge variant="outline">{status}</Badge>
     }
   }
 
-  const getStatusColor = (status: ExecutionStatus) => {
-    switch (status) {
-      case 'COMPLETED':
-        return 'text-green-600 dark:text-green-400'
-      case 'FAILED':
-        return 'text-red-600 dark:text-red-400'
-      case 'RUNNING':
-        return 'text-blue-600 dark:text-blue-400'
-      case 'PENDING':
-        return 'text-yellow-600 dark:text-yellow-400'
-      default:
-        return 'text-gray-600 dark:text-gray-400'
-    }
-  }
 
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
-        <div className="text-muted-foreground">Loading block details...</div>
+        <div className="flex items-center gap-2 text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" />
+          Loading block details...
+        </div>
       </div>
     )
   }
@@ -177,138 +168,148 @@ export default function BlockDetail() {
   if (error && !blockInfo) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[400px] gap-4">
-        <div className="text-destructive">Error: {error}</div>
-        <Button onClick={() => navigate('/blocks')}>Back to Blocks</Button>
+        <div className="text-destructive font-medium">Error: {error}</div>
+        <Button onClick={() => navigate('/blocks')} variant="outline">Back to Blocks</Button>
       </div>
     )
   }
 
   return (
-    <div>
-      <div className="mb-6">
+    <div className="max-w-6xl mx-auto space-y-8">
+      <div className="space-y-4">
         <Button
           variant="ghost"
           onClick={() => navigate('/blocks')}
-          className="mb-4 gap-2"
+          className="-ml-2 gap-2 text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="size-4" />
           Back to Blocks
         </Button>
-        <div className="flex items-center justify-between">
-          <div>
-            <div className="flex items-center gap-2 mb-2">
-              <span className="text-sm text-muted-foreground">{packName}</span>
-              <span className="text-muted-foreground">/</span>
-              <h1 className="text-3xl font-bold">{blockInfo?.name || blockId}</h1>
-            </div>
-            {blockInfo?.description && (
-              <p className="text-muted-foreground">{blockInfo.description}</p>
-            )}
+        <div>
+          <div className="flex items-center gap-2 mb-1">
+            <Badge variant="secondary" className="px-2.5 py-0.5">{packName}</Badge>
+            <span className="text-muted-foreground">/</span>
           </div>
+          <h1 className="text-4xl font-bold tracking-tight">{blockInfo?.name || blockId}</h1>
+          {blockInfo?.description && (
+            <p className="text-muted-foreground mt-2 text-lg">{blockInfo.description}</p>
+          )}
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
         {/* Input Form */}
-        <div className="border border-border rounded-lg p-6 bg-card">
-          <h2 className="text-xl font-semibold mb-4">Block Inputs</h2>
-          <div className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium mb-2">
+        <Card className="shadow-sm">
+          <CardHeader>
+            <CardTitle>Block Inputs</CardTitle>
+            <CardDescription>Configure the parameters for this block execution</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="space-y-2">
+              <label className="text-sm font-semibold tracking-tight text-muted-foreground">
                 Inputs (JSON)
               </label>
               <textarea
                 value={inputsJson}
                 onChange={(e) => handleInputChange(e.target.value)}
                 placeholder='{"key": "value"}'
-                className="w-full min-h-[200px] p-3 border border-border rounded-lg bg-background text-foreground font-mono text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                className="w-full min-h-[250px] p-4 border border-border rounded-lg bg-muted/30 text-foreground font-mono text-xs focus:outline-none focus:ring-2 focus:ring-ring transition-all"
               />
               {jsonError && (
-                <p className="text-sm text-destructive mt-1">{jsonError}</p>
+                <p className="text-xs text-destructive font-medium flex items-center gap-1">
+                   <AlertCircle className="size-3" />
+                   {jsonError}
+                </p>
               )}
-              <p className="text-xs text-muted-foreground mt-2">
-                Enter the block inputs as a JSON object. For example: {"{"}"result": "test"{"}"}
+              <p className="text-[10px] text-muted-foreground italic">
+                Enter inputs as a valid JSON object. e.g. {"{"}"key": "value"{"}"}
               </p>
             </div>
+          </CardContent>
+          <CardFooter>
             <Button
               onClick={handleExecute}
               disabled={executing || !!jsonError}
-              className="w-full gap-2"
+              className="w-full gap-2 py-6 text-base"
             >
               {executing ? (
                 <>
-                  <Loader2 className="size-4 animate-spin" />
+                  <Loader2 className="size-5 animate-spin" />
                   Executing...
                 </>
               ) : (
                 <>
-                  <Play className="size-4" />
+                  <Play className="size-5" />
                   Execute Block
                 </>
               )}
             </Button>
-          </div>
-        </div>
+          </CardFooter>
+        </Card>
 
         {/* Results */}
-        <div className="border border-border rounded-lg p-6 bg-card">
-          <h2 className="text-xl font-semibold mb-4">Execution Results</h2>
+        <div className="space-y-6">
+          <h2 className="text-2xl font-semibold tracking-tight">Execution Results</h2>
           
           {error && (
-            <div className="mb-4 p-4 border border-destructive/50 bg-destructive/10 rounded-lg">
-              <div className="flex items-center gap-2 text-destructive">
-                <XCircle className="size-5" />
-                <div>
-                  <div className="font-semibold">Execution Error</div>
-                  <div className="text-sm mt-1">{error}</div>
+            <Card className="border-destructive/50 bg-destructive/5 overflow-hidden">
+              <CardHeader className="flex flex-row items-center gap-4 py-4">
+                <XCircle className="size-6 text-destructive shrink-0" />
+                <div className="space-y-1">
+                  <CardTitle className="text-lg text-destructive">Execution Error</CardTitle>
+                  <CardDescription className="text-destructive/80">{error}</CardDescription>
                 </div>
-              </div>
-            </div>
+              </CardHeader>
+            </Card>
           )}
 
           {executionResult ? (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between p-3 bg-muted rounded-lg">
-                <span className="text-sm font-medium">Status</span>
-                <div className={`flex items-center gap-2 font-medium ${getStatusColor(executionResult.status)}`}>
-                  {getStatusIcon(executionResult.status)}
-                  {executionResult.status}
-                </div>
-              </div>
-
-              {executionResult.total_execution_time_ms && (
-                <div className="flex items-center justify-between p-3 bg-muted rounded-lg">
-                  <span className="text-sm font-medium">Execution Time</span>
-                  <span className="text-sm text-muted-foreground">
-                    {executionResult.total_execution_time_ms}ms
-                  </span>
-                </div>
-              )}
+            <div className="space-y-4 animate-in fade-in slide-in-from-right-4 duration-500">
+              <Card>
+                <CardHeader className="flex flex-row items-center justify-between py-4">
+                  <CardTitle className="text-base">Status</CardTitle>
+                   {getStatusBadge(executionResult.status)}
+                </CardHeader>
+                {executionResult.total_execution_time_ms && (
+                  <CardFooter className="py-2.5 bg-muted/10 border-t flex justify-between items-center">
+                    <span className="text-xs text-muted-foreground font-medium">Execution Time</span>
+                    <span className="text-xs font-mono">{executionResult.total_execution_time_ms}ms</span>
+                  </CardFooter>
+                )}
+              </Card>
 
               {executionResult.results && Object.entries(executionResult.results).length > 0 && (
-                <div>
-                  <div className="text-sm font-medium mb-2">Outputs:</div>
+                <div className="space-y-4">
                   {Object.entries(executionResult.results).map(([nodeId, result]) => (
-                    <div key={nodeId} className="space-y-2">
-                      {result.error && (
-                        <div className="p-2 bg-destructive/10 border border-destructive/50 rounded text-sm text-destructive">
-                          {result.error}
-                        </div>
-                      )}
-                      {result.outputs && (
-                        <pre className="text-xs bg-muted p-3 rounded overflow-auto max-h-96">
-                          {JSON.stringify(result.outputs, null, 2)}
-                        </pre>
-                      )}
-                    </div>
+                    <Card key={nodeId} className="overflow-hidden">
+                      <CardHeader className="py-3 bg-muted/30">
+                        <CardTitle className="text-xs uppercase tracking-widest text-muted-foreground font-bold">Outputs</CardTitle>
+                      </CardHeader>
+                      <CardContent className="pt-4">
+                        {result.error && (
+                          <div className="p-3 bg-destructive/10 border border-destructive/20 rounded-md text-sm text-destructive font-medium mb-4">
+                            {result.error}
+                          </div>
+                        )}
+                        {result.outputs && (
+                          <pre className="text-xs bg-muted/50 p-4 rounded-lg overflow-auto max-h-[400px] font-mono border border-border">
+                            {JSON.stringify(result.outputs, null, 2)}
+                          </pre>
+                        )}
+                      </CardContent>
+                    </Card>
                   ))}
                 </div>
               )}
             </div>
           ) : (
-            <div className="text-center py-12 text-muted-foreground">
-              Enter inputs and click "Execute Block" to see results
-            </div>
+            <Card className="flex flex-col items-center justify-center p-16 text-center border-dashed bg-muted/5">
+              <Play className="size-12 text-muted mb-4 opacity-20" />
+              <CardTitle className="mb-2 text-muted-foreground">Ready for Execution</CardTitle>
+              <CardDescription>
+                Enter inputs and click "Execute Block" to see results
+              </CardDescription>
+            </Card>
           )}
         </div>
       </div>
