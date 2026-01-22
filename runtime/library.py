@@ -31,8 +31,8 @@ class Library:
                 package = importlib.import_module(package_name)
                 package_path = package.__path__
                 
-                # Iterate through all modules in the package
-                for importer, modname, ispkg in pkgutil.iter_modules(package_path, package_name + "."):
+                # Recursively walk through all modules and subpackages
+                for importer, modname, ispkg in pkgutil.walk_packages(package_path, package_name + "."):
                     if not ispkg:
                         try:
                             module = importlib.import_module(modname)
