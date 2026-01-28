@@ -2,7 +2,7 @@
 
 import type { Client, Options as Options2, TDataShape } from './client';
 import { client } from './client.gen';
-import type { ExecuteDagExecutePostData, ExecuteDagExecutePostErrors, ExecuteDagExecutePostResponses, ExecutePredefinedDagDagsDagIdExecutePostData, ExecutePredefinedDagDagsDagIdExecutePostErrors, ExecutePredefinedDagDagsDagIdExecutePostResponses, HealthCheckHealthGetData, HealthCheckHealthGetResponses, ListBlocksInPackPacksPackNameBlocksGetData, ListBlocksInPackPacksPackNameBlocksGetErrors, ListBlocksInPackPacksPackNameBlocksGetResponses, ListPacksPacksGetData, ListPacksPacksGetResponses, ListPredefinedDagsDagsGetData, ListPredefinedDagsDagsGetResponses } from './types.gen';
+import type { ExecuteDagExecutePostData, ExecuteDagExecutePostErrors, ExecuteDagExecutePostResponses, ExecutePredefinedDagDagsDagIdExecutePostData, ExecutePredefinedDagDagsDagIdExecutePostErrors, ExecutePredefinedDagDagsDagIdExecutePostResponses, HealthCheckHealthGetData, HealthCheckHealthGetResponses, ListBlocksInPackPacksPackNameBlocksGetData, ListBlocksInPackPacksPackNameBlocksGetErrors, ListBlocksInPackPacksPackNameBlocksGetResponses, ListPacksPacksGetData, ListPacksPacksGetResponses, ListPredefinedDagsDagsGetData, ListPredefinedDagsDagsGetResponses, SearchBlocksAndDagsSearchGetData, SearchBlocksAndDagsSearchGetErrors, SearchBlocksAndDagsSearchGetResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean> = Options2<TData, ThrowOnError> & {
     /**
@@ -44,6 +44,19 @@ export const executeDagExecutePost = <ThrowOnError extends boolean = false>(opti
  * Health check endpoint.
  */
 export const healthCheckHealthGet = <ThrowOnError extends boolean = false>(options?: Options<HealthCheckHealthGetData, ThrowOnError>) => (options?.client ?? client).get<HealthCheckHealthGetResponses, unknown, ThrowOnError>({ url: '/health', ...options });
+
+/**
+ * Search Blocks And Dags
+ *
+ * Semantic search over blocks and predefined DAGs using the embedding store.
+ *
+ * - q: query text (e.g. "ingest prices", "VaR backtesting")
+ * - kind: restrict to "block" or "dag"; omit for both
+ * - n: max results (default 10)
+ *
+ * Returns BlockSearchResult and/or DAGSearchResult ordered by similarity.
+ */
+export const searchBlocksAndDagsSearchGet = <ThrowOnError extends boolean = false>(options: Options<SearchBlocksAndDagsSearchGetData, ThrowOnError>) => (options.client ?? client).get<SearchBlocksAndDagsSearchGetResponses, SearchBlocksAndDagsSearchGetErrors, ThrowOnError>({ url: '/search', ...options });
 
 /**
  * List Packs
