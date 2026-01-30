@@ -392,3 +392,23 @@ def test_execute_nonexistent_predefined_dag(client):
     detail = response.json()["detail"]
     assert "not found" in detail.lower() or "nonexistent_dag" in detail.lower()
 
+
+def test_search_blocks_and_dags(client):
+    """Test semantic search over blocks and DAGs (embedding store)."""
+    response = client.get("/search", params={"q": "ingest data", "kind": "block", "n": 5})
+    assert response.status_code == status.HTTP_200_OK
+    data = response.json()
+    assert isinstance(data, list)
+    for item in data:
+        assert "block_id" in item or "dag_id" in item
+        assert "score" in item
+        if "block_id" in item:
+            assert "name" in item and "description" in item and "pack" in item
+
+
+def test_search_empty_query(client):
+    """Test search with empty query returns empty list."""
+    response = client.get("/search", params={"q": " "})
+    assert response.status_code == status.HTTP_200_OK
+    assert response.json() == []
+

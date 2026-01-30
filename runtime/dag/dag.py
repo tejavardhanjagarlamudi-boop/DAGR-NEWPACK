@@ -9,7 +9,7 @@ from runtime.dag.exceptions import InvalidStateTransitionError
 from pydantic import BaseModel
 
 @dataclass
-class Node:
+class DAGNode:
     id: str
     name: str
     description: str
@@ -128,7 +128,7 @@ class Edge:
 
 @dataclass
 class DAG:
-    nodes: Dict[str, Node] = field(default_factory=dict)
+    nodes: Dict[str, DAGNode] = field(default_factory=dict)
     edges: List[Edge] = field(default_factory=list)
     dag_status: Optional[ExecutionStatus] = None
     validation_errors: List[str] = field(default_factory=list)
@@ -191,7 +191,7 @@ class DAG:
         for node in self.nodes.values():
             node.execute()
 
-    def add_node(self, node: Node):
+    def add_node(self, node: DAGNode):
         self.nodes[node.id] = node
 
     def add_edge(self, edge: Edge):
@@ -227,7 +227,7 @@ class DAG:
             results[node.id] = node_result
         return results
 
-    def get_execution_order(self) -> List[Node]:
+    def get_execution_order(self) -> List[DAGNode]:
         graph = self.create_graph()
         node_ids = list(topological_sort(graph))
         return [self.nodes[node_id] for node_id in node_ids]

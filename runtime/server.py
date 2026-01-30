@@ -1,31 +1,35 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from typing import Dict
 import time
 import logging
+import json
 
 from runtime.models import (
     DAGExecutionRequest, DAGExecutionResponse, NodeExecutionResult, ExecutionStatus,
     PackInfo, BlockInfo, PredefinedDAGInfo
 )
-from runtime.dag.dag import DAG, Node, Edge
+from runtime.dag.dag import DAG, DAGNode, Edge
 from runtime.dag.execution_engine import ExecutionEngine
 from runtime.dag.exceptions import DAGValidationError, InvalidStateTransitionError
 from runtime.library import Library
-from typing import List
+from typing import List, Literal, Optional, cast
+from agent.conversational_agent import ConversationalAgent
 
 logger = logging.getLogger(__name__)
 
 app = FastAPI(title="DAGR Execution Server", version="1.0.0")
 
-# Add CORS middleware
+# Add CORS middleware - allow all origins
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],  # Allows all origins
-    allow_credentials=True,
-    allow_methods=["*"],  # Allows all methods
+    allow_credentials=False,  # Cannot be True when allow_origins=["*"]
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],  # Explicitly allow all common methods
     allow_headers=["*"],  # Allows all headers
+    expose_headers=["*"],  # Expose all headers in response
+    max_age=3600,  # Cache preflight requests for 1 hour
 )
 
 @app.post("/execute", response_model=DAGExecutionResponse)
@@ -45,7 +49,7 @@ async def execute_dag(request: DAGExecutionRequest):
         # Convert request to DAG object
         nodes_dict = {}
         for node_input in request.nodes:
-            node = Node(
+            node = DAGNode(
                 id=node_input.id,
                 name=node_input.name,
                 description=node_input.description,
@@ -155,6 +159,30 @@ async def health_check():
     """Health check endpoint."""
     return {"status": "healthy"}
 
+
+@app.get("/search")
+async def search_blocks_and_dags(
+    q: str,
+    kind: Optional[str] = None,
+    n: int = 10,
+):
+    """
+    Semantic search over blocks and predefined DAGs using the embedding store.
+
+    - q: query text (e.g. "ingest prices", "VaR backtesting")
+    - kind: restrict to "block" or "dag"; omit for both
+    - n: max results (default 10)
+
+    Returns BlockSearchResult and/or DAGSearchResult ordered by similarity.
+    """
+    if not q or not q.strip():
+        return []
+    kind_arg: Optional[Literal["block", "dag"]] = (
+        cast(Literal["block", "dag"], kind) if kind in ("block", "dag") else None
+    )
+    store = Library().get_embedding_store()
+    return store.search(query=q.strip(), kind=kind_arg, n_results=max(1, min(n, 100)))
+
 @app.get("/packs", response_model=List[PackInfo])
 async def list_packs():
     """List all installed packs."""
@@ -228,7 +256,7 @@ async def execute_predefined_dag(dag_id: str):
         # We need to create new Node instances with fresh state
         nodes_dict = {}
         for node_id, original_node in dag.nodes.items():
-            node = Node(
+            node = DAGNode(
                 id=original_node.id,
                 name=original_node.name,
                 description=original_node.description,
@@ -332,3 +360,80 @@ async def execute_predefined_dag(dag_id: str):
             status_code=500,
             detail=f"Internal server error: {str(e)}"
         )
+
+
+@app.websocket("/ws/chat")
+async def websocket_chat(websocket: WebSocket):
+    """
+    WebSocket endpoint for chat interface.
+    Handles bidirectional communication with the frontend chat interface.
+    """
+    await websocket.accept()
+    logger.info("WebSocket connection established")
+    
+    # Create a new agent instance for this connection
+    agent = ConversationalAgent()
+    
+    try:
+        while True:
+            # Receive message from client
+            data = await websocket.receive_text()
+            
+            try:
+                message_data = json.loads(data)
+                message_type = message_data.get("type", "message")
+                content = message_data.get("content", "")
+                
+                if message_type == "message" and content:
+                    # Stream response back to client with sequence numbers
+                    async for sequence, chunk in agent.chat(content):
+                        await websocket.send_text(json.dumps({
+                            "type": "chunk",
+                            "sequence": sequence,
+                            "content": chunk
+                        }))
+                    
+                    # Send completion signal with total sequence count
+                    await websocket.send_text(json.dumps({
+                        "type": "complete",
+                        "content": ""
+                    }))
+                else:
+                    # Invalid message format
+                    await websocket.send_text(json.dumps({
+                        "type": "error",
+                        "message": "Invalid message format"
+                    }))
+                    
+            except json.JSONDecodeError:
+                # If it's not JSON, treat as plain text message
+                async for sequence, chunk in agent.chat(data):
+                    await websocket.send_text(json.dumps({
+                        "type": "chunk",
+                        "sequence": sequence,
+                        "content": chunk
+                    }))
+                
+                # Send completion signal
+                await websocket.send_text(json.dumps({
+                    "type": "complete",
+                    "content": ""
+                }))
+            except Exception as e:
+                logger.error(f"Error processing message: {str(e)}", exc_info=True)
+                await websocket.send_text(json.dumps({
+                    "type": "error",
+                    "message": f"Error processing message: {str(e)}"
+                }))
+                
+    except WebSocketDisconnect:
+        logger.info("WebSocket connection closed")
+    except Exception as e:
+        logger.error(f"WebSocket error: {str(e)}", exc_info=True)
+        try:
+            await websocket.send_text(json.dumps({
+                "type": "error",
+                "message": f"Server error: {str(e)}"
+            }))
+        except:
+            pass

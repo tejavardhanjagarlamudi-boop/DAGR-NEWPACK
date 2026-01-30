@@ -1,0 +1,205 @@
+"""
+EmbeddingStore: a self-contained ChromaDB-backed store for blocks and DAGs.
+
+Builds an embedding database from the Library (blocks + predefined DAGs) and provides
+semantic search and listing APIs for use by the Library and agents.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, List, Literal, Optional, Union
+
+import chromadb
+from chromadb.config import Settings
+from chromadb.utils import embedding_functions
+
+from runtime.embedding_models import (
+    BlockDocumentInput,
+    BlockSearchResult,
+    DAGDocumentInput,
+    DAGSearchResult,
+    LibrarySearchResult,
+)
+
+if TYPE_CHECKING:
+    from runtime.library import Library
+
+# ChromaDB ID prefixes to avoid collisions between blocks and DAGs
+BLOCK_ID_PREFIX = "block:"
+DAG_ID_PREFIX = "dag:"
+
+
+def _block_doc_inputs_from_library(library: "Library") -> List[BlockDocumentInput]:
+    """Build BlockDocumentInput list from Library blocks."""
+    from pydantic import BaseModel
+
+    result: List[BlockDocumentInput] = []
+    for block in library.get_blocks():
+        mod = block.__class__.__module__
+        pack = "unknown"
+        if mod.startswith("packs."):
+            parts = mod.split(".")
+            pack = parts[1] if len(parts) > 1 else "unknown"
+        inp = block.get_block_inputs()
+        out = block.get_block_outputs()
+        input_fields = list(inp.model_fields.keys()) if issubclass(inp, BaseModel) else []
+        output_fields = list(out.model_fields.keys()) if issubclass(out, BaseModel) else []
+        result.append(
+            BlockDocumentInput(
+                block_id=block.get_block_id(),
+                name=block.get_block_name(),
+                description=block.get_block_description(),
+                pack=pack,
+                input_fields=input_fields,
+                output_fields=output_fields,
+            )
+        )
+    return result
+
+
+def _dag_doc_inputs_from_library(library: "Library") -> List[DAGDocumentInput]:
+    """Build DAGDocumentInput list from Library predefined DAGs."""
+    result: List[DAGDocumentInput] = []
+    for dag_id, dag in library.predefined_dags.items():
+        block_ids = list({n.blockId for n in dag.nodes.values()})
+        result.append(
+            DAGDocumentInput(
+                dag_id=dag_id,
+                node_count=len(dag.nodes),
+                edge_count=len(dag.edges),
+                block_ids=block_ids,
+            )
+        )
+    return result
+
+
+class EmbeddingStore:
+    """
+    Self-contained ChromaDB client and collection for DAGR library embeddings.
+
+    - Persists to `persist_directory` (default: .chroma in cwd).
+    - Uses Chroma's DefaultEmbeddingFunction (all-MiniLM-L6-v2, runs locally).
+    - Single collection `dagr_library` with metadata `kind`: "block" | "dag".
+
+    API for Library and agents:
+      - build_from_library(library)  (re)build the embedding DB from blocks and DAGs
+      - search(query, kind=None, n_results=10)  semantic search; kind in ("block","dag") or None
+      - get_block_ids()  all stored block IDs
+      - get_dag_ids()    all stored DAG IDs
+    """
+
+    def __init__(
+        self,
+        persist_directory: str = ".chroma",
+        collection_name: str = "dagr_library",
+    ):
+        self._persist_directory = Path(persist_directory)
+        self._collection_name = collection_name
+        self._client: Optional[Any] = None
+        self._collection: Optional[Any] = None
+        self._embedding_function = embedding_functions.DefaultEmbeddingFunction()
+
+    def _ensure_client(self) -> Any:
+        if self._client is None:
+            self._persist_directory.mkdir(parents=True, exist_ok=True)
+            self._client = chromadb.PersistentClient(
+                path=str(self._persist_directory),
+                settings=Settings(anonymized_telemetry=False),
+            )
+        return self._client
+
+    def _get_collection(self) -> Any:
+        client = self._ensure_client()
+        coll = self._collection
+        if coll is None:
+            coll = client.get_or_create_collection(
+                name=self._collection_name,
+                embedding_function=self._embedding_function,
+            )
+            self._collection = coll
+        return coll
+
+    def build_from_library(self, library: "Library") -> None:
+        """
+        (Re)build the embedding database from the given Library.
+
+        Recreates the collection and indexes all blocks and predefined DAGs.
+        Safe to call multiple times (e.g. after set_packages or on startup).
+        """
+        client = self._ensure_client()
+        try:
+            client.delete_collection(name=self._collection_name)
+        except Exception:
+            pass
+        coll = client.get_or_create_collection(
+            name=self._collection_name,
+            embedding_function=self._embedding_function,
+        )
+        self._collection = coll
+
+        blocks = _block_doc_inputs_from_library(library)
+        if blocks:
+            coll.add(
+                ids=[f"{BLOCK_ID_PREFIX}{b.block_id}" for b in blocks],
+                documents=[b.to_document_text() for b in blocks],
+                metadatas=[b.to_chroma_metadata().to_chroma_metadatas() for b in blocks],
+            )
+
+        dags = _dag_doc_inputs_from_library(library)
+        if dags:
+            coll.add(
+                ids=[f"{DAG_ID_PREFIX}{d.dag_id}" for d in dags],
+                documents=[d.to_document_text() for d in dags],
+                metadatas=[d.to_chroma_metadata().to_chroma_metadatas() for d in dags],
+            )
+
+    def search(
+        self,
+        query: str,
+        kind: Optional[Literal["block", "dag"]] = None,
+        n_results: int = 10,
+    ) -> List[LibrarySearchResult]:
+        """
+        Semantic search over blocks and DAGs.
+
+        - query: free-text search (e.g. "ingest prices and positions", "VaR backtesting").
+        - kind: restrict to "block", "dag", or None for both.
+        - n_results: max hits to return.
+
+        Returns a list of BlockSearchResult and/or DAGSearchResult, ordered by similarity.
+        """
+        coll = self._get_collection()
+        where = {"kind": kind} if kind else None
+        res = coll.query(
+            query_texts=[query],
+            n_results=n_results,
+            where=where,
+            include=["metadatas", "distances"],
+        )
+        out: List[LibrarySearchResult] = []
+        ids = res.get("ids") or [[]]
+        metadatas = res.get("metadatas") or [[]]
+        distances = res.get("distances") or [[]]
+        for i, id_ in enumerate(ids[0] if ids else []):
+            meta = (metadatas[0][i] if metadatas and i < len(metadatas[0]) else {}) or {}
+            dist = (distances[0][i] if distances and i < len(distances[0]) else None) or 0.0
+            if id_.startswith(BLOCK_ID_PREFIX):
+                out.append(BlockSearchResult.from_chroma_hit(id_, meta, dist))
+            else:
+                out.append(DAGSearchResult.from_chroma_hit(id_, meta, dist))
+        return out
+
+    def get_block_ids(self) -> List[str]:
+        """Return all stored block IDs (from Chroma metadata)."""
+        coll = self._get_collection()
+        res = coll.get(where={"kind": "block"}, include=[])
+        ids = res.get("ids") or []
+        return [x.replace(BLOCK_ID_PREFIX, "", 1) for x in ids if x.startswith(BLOCK_ID_PREFIX)]
+
+    def get_dag_ids(self) -> List[str]:
+        """Return all stored DAG IDs (from Chroma metadata)."""
+        coll = self._get_collection()
+        res = coll.get(where={"kind": "dag"}, include=[])
+        ids = res.get("ids") or []
+        return [x.replace(DAG_ID_PREFIX, "", 1) for x in ids if x.startswith(DAG_ID_PREFIX)]

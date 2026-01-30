@@ -1,5 +1,5 @@
 from template.dag_template import DAGTemplate
-from runtime.dag.dag import DAG, Node, Edge
+from runtime.dag.dag import DAG, DAGNode, Edge
 
 
 class RiskPortfolioReturnsDAG(DAGTemplate):
@@ -13,7 +13,7 @@ class RiskPortfolioReturnsDAG(DAGTemplate):
         dag = DAG()
         
         # Create nodes
-        node1 = Node(
+        node1 = DAGNode(
             id="data_ingestion",
             name="Data Ingestion",
             description="Ingest prices, FX rates, positions, transactions, benchmarks",
@@ -21,7 +21,7 @@ class RiskPortfolioReturnsDAG(DAGTemplate):
             inputs={}
         )
         
-        node2 = Node(
+        node2 = DAGNode(
             id="data_validation",
             name="Data Validation",
             description="Validate data quality per validator catalogue",
@@ -29,7 +29,7 @@ class RiskPortfolioReturnsDAG(DAGTemplate):
             inputs={}
         )
         
-        node3 = Node(
+        node3 = DAGNode(
             id="price_adjustment",
             name="Price Adjustment",
             description="Apply corporate actions and total return factors",
@@ -37,7 +37,7 @@ class RiskPortfolioReturnsDAG(DAGTemplate):
             inputs={}
         )
         
-        node4 = Node(
+        node4 = DAGNode(
             id="fx_conversion",
             name="FX Conversion",
             description="Convert multi-currency positions to base currency",
@@ -45,7 +45,7 @@ class RiskPortfolioReturnsDAG(DAGTemplate):
             inputs={}
         )
         
-        node5 = Node(
+        node5 = DAGNode(
             id="returns_calculation",
             name="Returns Calculation",
             description="Calculate absolute returns (HPR, TWRR)",
@@ -53,7 +53,7 @@ class RiskPortfolioReturnsDAG(DAGTemplate):
             inputs={}
         )
         
-        node6 = Node(
+        node6 = DAGNode(
             id="irr_xirr",
             name="IRR/XIRR",
             description="Calculate IRR/XIRR for cash-flow based returns",
@@ -61,7 +61,7 @@ class RiskPortfolioReturnsDAG(DAGTemplate):
             inputs={}
         )
         
-        node7 = Node(
+        node7 = DAGNode(
             id="cagr",
             name="CAGR",
             description="Calculate Compound Annual Growth Rate",
@@ -69,7 +69,7 @@ class RiskPortfolioReturnsDAG(DAGTemplate):
             inputs={}
         )
         
-        node8 = Node(
+        node8 = DAGNode(
             id="alpha_calculation",
             name="Alpha Calculation",
             description="Calculate Jensen alpha vs benchmark",
@@ -77,7 +77,7 @@ class RiskPortfolioReturnsDAG(DAGTemplate):
             inputs={}
         )
         
-        node9 = Node(
+        node9 = DAGNode(
             id="expected_return",
             name="Expected Return",
             description="Calculate ex-ante expected return (CAPM)",
@@ -120,7 +120,7 @@ class RiskDistributionDAG(DAGTemplate):
         """Creates a risk distribution analysis DAG."""
         dag = DAG()
         
-        node1 = Node(
+        node1 = DAGNode(
             id="returns_calc",
             name="Returns Calculation",
             description="Calculate returns series",
@@ -128,7 +128,7 @@ class RiskDistributionDAG(DAGTemplate):
             inputs={}
         )
         
-        node2 = Node(
+        node2 = DAGNode(
             id="volatility",
             name="Volatility",
             description="Calculate realized/rolling volatility",
@@ -136,7 +136,7 @@ class RiskDistributionDAG(DAGTemplate):
             inputs={}
         )
         
-        node3 = Node(
+        node3 = DAGNode(
             id="drawdown",
             name="Drawdown",
             description="Calculate max drawdown and drawdown series",
@@ -144,7 +144,7 @@ class RiskDistributionDAG(DAGTemplate):
             inputs={}
         )
         
-        node4 = Node(
+        node4 = DAGNode(
             id="distribution_stats",
             name="Distribution Stats",
             description="Calculate skew, kurtosis, percentiles",
@@ -175,7 +175,7 @@ class RiskVaRESDAG(DAGTemplate):
         """Creates a VaR & ES analysis DAG."""
         dag = DAG()
         
-        node1 = Node(
+        node1 = DAGNode(
             id="price_adj",
             name="Price Adjustment",
             description="Apply corporate actions",
@@ -183,7 +183,7 @@ class RiskVaRESDAG(DAGTemplate):
             inputs={}
         )
         
-        node2 = Node(
+        node2 = DAGNode(
             id="fx_conv",
             name="FX Conversion",
             description="Convert to base currency",
@@ -191,7 +191,7 @@ class RiskVaRESDAG(DAGTemplate):
             inputs={}
         )
         
-        node3 = Node(
+        node3 = DAGNode(
             id="var_historical",
             name="VaR Historical Simulation",
             description="Calculate Historical Simulation VaR",
@@ -199,7 +199,7 @@ class RiskVaRESDAG(DAGTemplate):
             inputs={}
         )
         
-        node4 = Node(
+        node4 = DAGNode(
             id="expected_shortfall",
             name="Expected Shortfall",
             description="Calculate Expected Shortfall (CVaR)",
@@ -207,7 +207,7 @@ class RiskVaRESDAG(DAGTemplate):
             inputs={}
         )
         
-        node5 = Node(
+        node5 = DAGNode(
             id="var_backtesting",
             name="VaR Backtesting",
             description="Kupiec backtesting for VaR",
@@ -239,7 +239,7 @@ class RiskFactorDAG(DAGTemplate):
         """Creates a factor risk analysis DAG."""
         dag = DAG()
         
-        node1 = Node(
+        node1 = DAGNode(
             id="factor_exposure",
             name="Factor Exposure",
             description="Calculate factor exposures",
@@ -247,7 +247,7 @@ class RiskFactorDAG(DAGTemplate):
             inputs={}
         )
         
-        node2 = Node(
+        node2 = DAGNode(
             id="returns_calc",
             name="Returns Calculation",
             description="Calculate returns series",
@@ -255,7 +255,7 @@ class RiskFactorDAG(DAGTemplate):
             inputs={}
         )
         
-        node3 = Node(
+        node3 = DAGNode(
             id="tracking_error",
             name="Tracking Error",
             description="Calculate ex-ante tracking error",
@@ -263,7 +263,7 @@ class RiskFactorDAG(DAGTemplate):
             inputs={}
         )
         
-        node4 = Node(
+        node4 = DAGNode(
             id="factor_contribution",
             name="Factor Contribution",
             description="Calculate factor contribution to risk",
@@ -293,7 +293,7 @@ class RiskSensitivityDAG(DAGTemplate):
         """Creates a sensitivity analysis DAG."""
         dag = DAG()
         
-        node1 = Node(
+        node1 = DAGNode(
             id="duration_convexity",
             name="Duration & Convexity",
             description="Calculate duration, convexity, DV01",
@@ -301,7 +301,7 @@ class RiskSensitivityDAG(DAGTemplate):
             inputs={}
         )
         
-        node2 = Node(
+        node2 = DAGNode(
             id="beta_calculation",
             name="Beta Calculation",
             description="Calculate portfolio beta",
@@ -327,7 +327,7 @@ class RiskStressTestDAG(DAGTemplate):
         """Creates a stress testing DAG."""
         dag = DAG()
         
-        node1 = Node(
+        node1 = DAGNode(
             id="price_adj",
             name="Price Adjustment",
             description="Apply corporate actions",
@@ -335,7 +335,7 @@ class RiskStressTestDAG(DAGTemplate):
             inputs={}
         )
         
-        node2 = Node(
+        node2 = DAGNode(
             id="fx_conv",
             name="FX Conversion",
             description="Convert to base currency",
@@ -343,7 +343,7 @@ class RiskStressTestDAG(DAGTemplate):
             inputs={}
         )
         
-        node3 = Node(
+        node3 = DAGNode(
             id="stress_test",
             name="Stress Test",
             description="Apply historical stress scenarios",
@@ -371,7 +371,7 @@ class RiskExposureDAG(DAGTemplate):
         """Creates an exposure and concentration analysis DAG."""
         dag = DAG()
         
-        node1 = Node(
+        node1 = DAGNode(
             id="fx_conv",
             name="FX Conversion",
             description="Convert to base currency",
@@ -379,7 +379,7 @@ class RiskExposureDAG(DAGTemplate):
             inputs={}
         )
         
-        node2 = Node(
+        node2 = DAGNode(
             id="exposure_analysis",
             name="Exposure Analysis",
             description="Calculate exposure by asset, sector, region",
@@ -387,7 +387,7 @@ class RiskExposureDAG(DAGTemplate):
             inputs={}
         )
         
-        node3 = Node(
+        node3 = DAGNode(
             id="concentration_analysis",
             name="Concentration Analysis",
             description="Calculate concentration metrics (HHI, top N holdings)",
@@ -416,43 +416,43 @@ class RiskCompleteDAG(DAGTemplate):
         dag = DAG()
         
         # Data ingestion and validation
-        node1 = Node(id="data_ingestion", name="Data Ingestion", description="Ingest data", blockId="DataIngestionBlock", inputs={})
-        node2 = Node(id="data_validation", name="Data Validation", description="Validate data", blockId="DataValidationBlock", inputs={})
-        node3 = Node(id="data_profiling", name="Data Profiling", description="Profile data", blockId="DataProfilingBlock", inputs={})
+        node1 = DAGNode(id="data_ingestion", name="Data Ingestion", description="Ingest data", blockId="DataIngestionBlock", inputs={})
+        node2 = DAGNode(id="data_validation", name="Data Validation", description="Validate data", blockId="DataValidationBlock", inputs={})
+        node3 = DAGNode(id="data_profiling", name="Data Profiling", description="Profile data", blockId="DataProfilingBlock", inputs={})
         
         # Price adjustment and FX conversion
-        node4 = Node(id="price_adjustment", name="Price Adjustment", description="Adjust prices", blockId="PriceAdjustmentBlock", inputs={})
-        node5 = Node(id="fx_conversion", name="FX Conversion", description="Convert FX", blockId="FXConversionBlock", inputs={})
+        node4 = DAGNode(id="price_adjustment", name="Price Adjustment", description="Adjust prices", blockId="PriceAdjustmentBlock", inputs={})
+        node5 = DAGNode(id="fx_conversion", name="FX Conversion", description="Convert FX", blockId="FXConversionBlock", inputs={})
         
         # Returns calculation
-        node6 = Node(id="returns_calculation", name="Returns Calculation", description="Calculate returns", blockId="ReturnsCalculationBlock", inputs={})
+        node6 = DAGNode(id="returns_calculation", name="Returns Calculation", description="Calculate returns", blockId="ReturnsCalculationBlock", inputs={})
         
         # Risk distribution (parallel)
-        node7 = Node(id="volatility", name="Volatility", description="Calculate volatility", blockId="VolatilityBlock", inputs={})
-        node8 = Node(id="drawdown", name="Drawdown", description="Calculate drawdown", blockId="DrawdownBlock", inputs={})
-        node9 = Node(id="irr_xirr", name="IRR/XIRR", description="Calculate IRR/XIRR", blockId="IRRXIRRBlock", inputs={})
-        node10 = Node(id="cagr", name="CAGR", description="Calculate CAGR", blockId="CAGRBlock", inputs={})
-        node11 = Node(id="alpha_calculation", name="Alpha", description="Calculate alpha", blockId="AlphaCalculationBlock", inputs={})
+        node7 = DAGNode(id="volatility", name="Volatility", description="Calculate volatility", blockId="VolatilityBlock", inputs={})
+        node8 = DAGNode(id="drawdown", name="Drawdown", description="Calculate drawdown", blockId="DrawdownBlock", inputs={})
+        node9 = DAGNode(id="irr_xirr", name="IRR/XIRR", description="Calculate IRR/XIRR", blockId="IRRXIRRBlock", inputs={})
+        node10 = DAGNode(id="cagr", name="CAGR", description="Calculate CAGR", blockId="CAGRBlock", inputs={})
+        node11 = DAGNode(id="alpha_calculation", name="Alpha", description="Calculate alpha", blockId="AlphaCalculationBlock", inputs={})
         
         # VaR & ES
-        node12 = Node(id="var_historical", name="VaR Historical", description="Calculate VaR", blockId="VaRHistoricalSimulationBlock", inputs={})
-        node13 = Node(id="expected_shortfall", name="Expected Shortfall", description="Calculate ES", blockId="ExpectedShortfallBlock", inputs={})
-        node14 = Node(id="var_backtesting", name="VaR Backtesting", description="Backtest VaR", blockId="VaRBacktestingBlock", inputs={})
+        node12 = DAGNode(id="var_historical", name="VaR Historical", description="Calculate VaR", blockId="VaRHistoricalSimulationBlock", inputs={})
+        node13 = DAGNode(id="expected_shortfall", name="Expected Shortfall", description="Calculate ES", blockId="ExpectedShortfallBlock", inputs={})
+        node14 = DAGNode(id="var_backtesting", name="VaR Backtesting", description="Backtest VaR", blockId="VaRBacktestingBlock", inputs={})
         
         # Factor risk
-        node15 = Node(id="factor_exposure", name="Factor Exposure", description="Calculate factor exposure", blockId="FactorExposureBlock", inputs={})
-        node16 = Node(id="tracking_error", name="Tracking Error", description="Calculate tracking error", blockId="TrackingErrorBlock", inputs={})
+        node15 = DAGNode(id="factor_exposure", name="Factor Exposure", description="Calculate factor exposure", blockId="FactorExposureBlock", inputs={})
+        node16 = DAGNode(id="tracking_error", name="Tracking Error", description="Calculate tracking error", blockId="TrackingErrorBlock", inputs={})
         
         # Sensitivity (parallel)
-        node17 = Node(id="duration_convexity", name="Duration & Convexity", description="Calculate duration/convexity", blockId="DurationConvexityBlock", inputs={})
-        node18 = Node(id="beta_calculation", name="Beta", description="Calculate beta", blockId="BetaCalculationBlock", inputs={})
+        node17 = DAGNode(id="duration_convexity", name="Duration & Convexity", description="Calculate duration/convexity", blockId="DurationConvexityBlock", inputs={})
+        node18 = DAGNode(id="beta_calculation", name="Beta", description="Calculate beta", blockId="BetaCalculationBlock", inputs={})
         
         # Stress test
-        node19 = Node(id="stress_test", name="Stress Test", description="Apply stress scenarios", blockId="StressTestBlock", inputs={})
+        node19 = DAGNode(id="stress_test", name="Stress Test", description="Apply stress scenarios", blockId="StressTestBlock", inputs={})
         
         # Exposure
-        node20 = Node(id="exposure_analysis", name="Exposure Analysis", description="Analyze exposure", blockId="ExposureAnalysisBlock", inputs={})
-        node21 = Node(id="concentration_analysis", name="Concentration Analysis", description="Analyze concentration", blockId="ConcentrationAnalysisBlock", inputs={})
+        node20 = DAGNode(id="exposure_analysis", name="Exposure Analysis", description="Analyze exposure", blockId="ExposureAnalysisBlock", inputs={})
+        node21 = DAGNode(id="concentration_analysis", name="Concentration Analysis", description="Analyze concentration", blockId="ConcentrationAnalysisBlock", inputs={})
         
         # Add all nodes
         for node in [node1, node2, node3, node4, node5, node6, node7, node8, node9, node10, node11, 

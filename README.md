@@ -186,6 +186,46 @@ Validation errors (400) return:
 }
 ```
 
+### Semantic search (embedding store)
+
+The Library builds a ChromaDB embedding index of all blocks and predefined DAGs (names, descriptions, input/output fields). This gives agents a way to find relevant blocks and DAGs by meaning.
+
+**GET /search** — semantic search over blocks and DAGs
+
+| Query param | Description |
+|------------|-------------|
+| `q`        | Search query (e.g. `ingest prices`, `VaR backtesting`) |
+| `kind`     | Optional: `block` or `dag` to restrict to one type |
+| `n`        | Max results (default 10, cap 100) |
+
+```bash
+curl "http://localhost:8000/search?q=ingest+prices+and+positions&kind=block&n=5"
+```
+
+Responses are `BlockSearchResult` (block_id, name, description, pack, input_fields, output_fields, score) or `DAGSearchResult` (dag_id, node_count, edge_count, block_ids, score).
+
+**Library API** — from code:
+
+```python
+from runtime.library import Library
+
+lib = Library()
+store = lib.get_embedding_store()
+
+# Rebuild index from current blocks/DAGs (e.g. after set_packages)
+store.build_from_library(lib)
+
+# Semantic search
+for hit in store.search("ingest data", kind="block", n_results=5):
+    print(hit.block_id, hit.name, hit.score)
+
+# List indexed IDs
+store.get_block_ids()
+store.get_dag_ids()
+```
+
+The store persists under `.chroma/` by default and uses Chroma’s default embedding model (all-MiniLM-L6-v2, runs locally). The index is built at Library init and when `set_packages` is called.
+
 ## Execution States
 
 The system uses a state machine for predictable execution:
@@ -217,9 +257,11 @@ dagr-packs/
 │   │   ├── dag.py      # DAG, Node, Edge classes
 │   │   ├── execution_engine.py  # Execution engine
 │   │   └── exceptions.py       # Custom exceptions
-│   ├── server.py       # FastAPI server
-│   ├── library.py      # Block library
-│   └── models.py       # Pydantic models
+│   ├── server.py         # FastAPI server
+│   ├── library.py        # Block library
+│   ├── models.py         # Pydantic models
+│   ├── embedding_models.py  # Pydantic models for ChromaDB (blocks, DAGs, search results)
+│   └── embedding_store.py   # EmbeddingStore: ChromaDB client + build/search API
 ├── template/            # Block template
 │   └── block_template.py  # Base class for blocks
 └── tests/              # Test suite

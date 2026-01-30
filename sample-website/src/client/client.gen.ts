@@ -13,4 +13,6 @@ import type { ClientOptions as ClientOptions2 } from './types.gen';
  */
 export type CreateClientConfig<T extends ClientOptions = ClientOptions2> = (override?: Config<ClientOptions & T>) => Config<Required<ClientOptions> & T>;
 
-export const client = createClient(createConfig<ClientOptions2>({ baseUrl: 'http://localhost:8080' }));
+// Use environment variable for API URL, fallback to localhost:8000 (FastAPI default)
+const apiBaseUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+export const client = createClient(createConfig<ClientOptions2>({ baseUrl: apiBaseUrl }));

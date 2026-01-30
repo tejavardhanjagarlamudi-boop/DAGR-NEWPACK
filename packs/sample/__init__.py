@@ -1,5 +1,5 @@
 from template.dag_template import DAGTemplate
-from runtime.dag.dag import DAG, Node, Edge
+from runtime.dag.dag import DAG, DAGNode, Edge
 
 class SampleAnalysisDAG(DAGTemplate):
     """A predefined DAG for sample analysis using sample blocks."""
@@ -10,7 +10,7 @@ class SampleAnalysisDAG(DAGTemplate):
     def create_dag(self) -> DAG:
         """Creates a sample analysis DAG with two nodes."""
         # Create nodes
-        node1 = Node(
+        node1 = DAGNode(
             id="sample_node_1",
             name="Sample Analysis Step 1",
             description="First step in sample analysis",
@@ -18,7 +18,7 @@ class SampleAnalysisDAG(DAGTemplate):
             inputs={"result": "Initial sample analysis"}
         )
         
-        node2 = Node(
+        node2 = DAGNode(
             id="sample_node_2",
             name="Sample Analysis Step 2",
             description="Second step in sample analysis",
@@ -46,7 +46,7 @@ class SimpleSampleDAG(DAGTemplate):
     def create_dag(self) -> DAG:
         """Creates a simple sample analysis DAG with a single node."""
         # Create node
-        node1 = Node(
+        node1 = DAGNode(
             id="simple_sample_node",
             name="Simple Sample Analysis",
             description="Basic sample analysis using a single block",
