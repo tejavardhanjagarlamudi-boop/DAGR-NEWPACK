@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field, asdict
+from enum import Enum as EnumType
 from typing import List, Dict, Any, Optional, Type
 from networkx import topological_sort
 from networkx import DiGraph
@@ -236,23 +237,23 @@ class DAG:
     def serialize(self) -> str:
         """Serialize DAG to JSON string."""
         def serialize_obj(obj):
-            """Recursively serialize objects, handling dataclasses and Pydantic models."""
+            """Recursively serialize objects, handling dataclasses, Pydantic models, and enums."""
             if isinstance(obj, BaseModel):
                 return obj.model_dump()
-            elif hasattr(obj, '__dict__'):
+            if isinstance(obj, EnumType):
+                return obj.value
+            if hasattr(obj, '__dict__'):
                 # Handle dataclasses and regular objects
                 if hasattr(obj, '__dataclass_fields__'):
-                    return asdict(obj)
-                else:
-                    return {k: serialize_obj(v) for k, v in obj.__dict__.items()}
-            elif isinstance(obj, dict):
+                    return {k: serialize_obj(v) for k, v in asdict(obj).items()}
+                return {k: serialize_obj(v) for k, v in obj.__dict__.items()}
+            if isinstance(obj, dict):
                 return {k: serialize_obj(v) for k, v in obj.items()}
-            elif isinstance(obj, list):
+            if isinstance(obj, list):
                 return [serialize_obj(item) for item in obj]
-            elif isinstance(obj, (str, int, float, bool, type(None))):
+            if isinstance(obj, (str, int, float, bool, type(None))):
                 return obj
-            else:
-                return str(obj)
+            return str(obj)
         
         dag_dict = {
             "nodes": {node_id: serialize_obj(node) for node_id, node in self.nodes.items()},

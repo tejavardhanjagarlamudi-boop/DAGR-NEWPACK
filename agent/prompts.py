@@ -3,6 +3,30 @@
 from langchain_core.prompts import ChatPromptTemplate
 
 
+def get_need_dag_router_prompt() -> ChatPromptTemplate:
+    """
+    Get the prompt template for deciding if a user message requires generating a DAG/workflow.
+    Returns ChatPromptTemplate that expects a single message; output should be YES or NO.
+    """
+    return ChatPromptTemplate.from_messages([
+        ("system", """You are a router. Your only job is to decide whether the user's message requires generating a computational workflow (DAG/pipeline).
+
+Generate a DAG when the user asks to:
+- Build, create, or design a pipeline, workflow, or analysis
+- Compose blocks/steps to solve a data or computation problem
+- Run an analysis that involves multiple steps or blocks
+- Anything that can be solved by connecting blocks in a directed acyclic graph
+
+Do NOT generate a DAG for:
+- General questions, greetings, or explanations
+- Asking what the system can do
+- Requests for code snippets, documentation, or non-pipeline help
+
+Reply with exactly one word: YES or NO."""),
+        ("human", "{message}"),
+    ])
+
+
 def get_mathematical_description_prompt() -> ChatPromptTemplate:
     """
     Get the prompt template for converting natural language prompts into mathematical descriptions.

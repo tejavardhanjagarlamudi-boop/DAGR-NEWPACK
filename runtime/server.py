@@ -401,11 +401,11 @@ async def websocket_chat(websocket: WebSocket):
                             "content": chunk
                         }))
                     
-                    # Send completion signal with total sequence count
-                    await websocket.send_text(json.dumps({
-                        "type": "complete",
-                        "content": ""
-                    }))
+                    # Send completion signal; attach DAG if the agent generated one
+                    complete_payload: Dict = {"type": "complete", "content": ""}
+                    if agent.last_dag is not None:
+                        complete_payload["dag"] = json.loads(agent.last_dag.serialize())
+                    await websocket.send_text(json.dumps(complete_payload))
                 else:
                     # Invalid message format
                     await websocket.send_text(json.dumps({
@@ -422,11 +422,11 @@ async def websocket_chat(websocket: WebSocket):
                         "content": chunk
                     }))
                 
-                # Send completion signal
-                await websocket.send_text(json.dumps({
-                    "type": "complete",
-                    "content": ""
-                }))
+                # Send completion signal; attach DAG if the agent generated one
+                complete_payload = {"type": "complete", "content": ""}
+                if agent.last_dag is not None:
+                    complete_payload["dag"] = json.loads(agent.last_dag.serialize())
+                await websocket.send_text(json.dumps(complete_payload))
             except Exception as e:
                 logger.error(f"Error processing message: {str(e)}", exc_info=True)
                 await websocket.send_text(json.dumps({
