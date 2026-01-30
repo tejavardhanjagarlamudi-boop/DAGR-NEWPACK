@@ -412,3 +412,21 @@ def test_search_empty_query(client):
     assert response.status_code == status.HTTP_200_OK
     assert response.json() == []
 
+
+def test_get_block_dataframe_schemas(client):
+    """Test GET /blocks/{block_id}/dataframe-schemas returns inputs/outputs dict."""
+    # Use a known block (Block01 from sample pack)
+    response = client.get("/blocks/Block01/dataframe-schemas")
+    assert response.status_code == status.HTTP_200_OK
+    data = response.json()
+    assert "inputs" in data
+    assert "outputs" in data
+    assert isinstance(data["inputs"], dict)
+    assert isinstance(data["outputs"], dict)
+
+
+def test_get_block_dataframe_schemas_not_found(client):
+    """Test GET /blocks/{block_id}/dataframe-schemas returns 404 for unknown block."""
+    response = client.get("/blocks/NonExistentBlock123/dataframe-schemas")
+    assert response.status_code == status.HTTP_404_NOT_FOUND
+

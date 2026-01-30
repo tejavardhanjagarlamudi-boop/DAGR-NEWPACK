@@ -218,4 +218,36 @@ class Library:
         out = block.get_block_outputs()
         return out.model_json_schema() if issubclass(out, BaseModel) else None
 
-    
+    def get_block_dataframe_schemas(self, block_id: str) -> Optional[dict]:
+        """
+        Return DataFrame schemas for the block's inputs and outputs.
+
+        Returns None if the block is not found. Otherwise returns:
+        {"inputs": {"field_name": {"name", "description", "columns": [...]}}, "outputs": {...}}
+        with each schema serializable to dict (Pydantic model_dump).
+        """
+        from runtime.dataframe_schema import DataFrameSchema
+
+        block = self.get_block_by_id(block_id)
+        if block is None:
+            return None
+        input_schemas = block.get_block_input_dataframe_schemas()
+        output_schemas = block.get_block_output_dataframe_schemas()
+
+        def serialize_schemas(schemas: dict) -> dict:
+            result = {}
+            for field_name, schema in schemas.items():
+                if schema is None:
+                    continue
+                if hasattr(schema, "model_dump"):
+                    result[field_name] = schema.model_dump()
+                elif isinstance(schema, dict):
+                    result[field_name] = schema
+                else:
+                    result[field_name] = DataFrameSchema.model_validate(schema).model_dump()
+            return result
+
+        return {
+            "inputs": serialize_schemas(input_schemas),
+            "outputs": serialize_schemas(output_schemas),
+        }

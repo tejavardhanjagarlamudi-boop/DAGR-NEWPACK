@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
 from typing import Any, Dict, Type, TypeVar, Generic, cast
+
 from pydantic import BaseModel
 
 # Type variables for generic block template
@@ -134,3 +135,23 @@ class BlockTemplate(ABC, Generic[InputType, OutputType, ConfigType]):
             name: (getattr(f, "description", None) or "")
             for name, f in out.model_fields.items()
         }
+
+    def get_block_input_dataframe_schemas(self) -> Dict[str, Any]:
+        """
+        Return a dictionary mapping input field names to their DataFrameSchema.
+
+        Override in blocks that have DataFrame inputs with a declared schema.
+        Default returns empty dict (no DataFrame schema fields).
+        Keys are field names; values are DataFrameSchema-compatible dicts or instances.
+        """
+        return {}
+
+    def get_block_output_dataframe_schemas(self) -> Dict[str, Any]:
+        """
+        Return a dictionary mapping output field names to their DataFrameSchema.
+
+        Override in blocks that have DataFrame outputs with a declared schema.
+        Default returns empty dict (no DataFrame schema fields).
+        Keys are field names; values are DataFrameSchema-compatible dicts or instances.
+        """
+        return {}

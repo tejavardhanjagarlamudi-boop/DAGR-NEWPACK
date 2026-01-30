@@ -22,6 +22,7 @@ from chromadb.config import Settings
 from chromadb.utils import embedding_functions
 from dotenv import load_dotenv
 
+from runtime.dataframe_schema import DataFrameSchema
 from runtime.embedding_models import (
     BlockDocumentInput,
     BlockIOChromaMetadata,
@@ -108,6 +109,20 @@ def _get_embedding_function():  # type: ignore[no-any-return]
     return embedding_functions.DefaultEmbeddingFunction()
 
 
+def _normalize_dataframe_schema(schema: Any) -> Optional[DataFrameSchema]:
+    """Convert dict or DataFrameSchema to DataFrameSchema."""
+    if schema is None:
+        return None
+    if isinstance(schema, DataFrameSchema):
+        return schema
+    if isinstance(schema, dict):
+        try:
+            return DataFrameSchema.model_validate(schema)
+        except Exception:
+            return None
+    return None
+
+
 def _block_doc_inputs_from_library(library: "Library") -> List[BlockDocumentInput]:
     """Build BlockDocumentInput list from Library blocks."""
     from pydantic import BaseModel
@@ -125,6 +140,8 @@ def _block_doc_inputs_from_library(library: "Library") -> List[BlockDocumentInpu
         output_fields = list(out.model_fields.keys()) if issubclass(out, BaseModel) else []
         input_descriptions = block.get_input_descriptions()
         output_descriptions = block.get_output_descriptions()
+        input_dataframe_schemas = block.get_block_input_dataframe_schemas()
+        output_dataframe_schemas = block.get_block_output_dataframe_schemas()
         result.append(
             BlockDocumentInput(
                 block_id=block.get_block_id(),
@@ -135,6 +152,8 @@ def _block_doc_inputs_from_library(library: "Library") -> List[BlockDocumentInpu
                 output_fields=output_fields,
                 input_descriptions=input_descriptions,
                 output_descriptions=output_descriptions,
+                input_dataframe_schemas=input_dataframe_schemas,
+                output_dataframe_schemas=output_dataframe_schemas,
             )
         )
     return result
@@ -228,17 +247,23 @@ class EmbeddingStore:
                 documents=[b.to_document_text() for b in blocks],
                 metadatas=[b.to_chroma_metadata().to_chroma_metadatas() for b in blocks],
             )
-            # Add one document per input/output description for semantic search over I/O descriptions
+            # Add one document per input/output description for semantic search over I/O descriptions.
+            # For DataFrame fields use schema-based description (table + columns); else use field_description.
             io_ids: List[str] = []
             io_docs: List[str] = []
             io_metadatas: List[dict] = []
             for b in blocks:
                 meta = b.to_chroma_metadata()
-                meta_dict = meta.to_chroma_metadatas()
-                for field_name, field_desc in b.input_descriptions.items():
-                    if field_desc:
+                input_field_names = set(b.input_descriptions) | set(b.input_dataframe_schemas)
+                for field_name in input_field_names:
+                    field_desc = b.input_descriptions.get(field_name, "")
+                    doc_text = field_desc or ""
+                    schema = _normalize_dataframe_schema(b.input_dataframe_schemas.get(field_name))
+                    if schema is not None:
+                        doc_text = schema.to_document_text("input", b.name, field_name)
+                    if doc_text:
                         io_ids.append(f"{BLOCK_ID_PREFIX}{b.block_id}:in:{field_name}")
-                        io_docs.append(f"{b.name} input {field_name}: {field_desc}")
+                        io_docs.append(f"{b.name} input {field_name}: {doc_text}")
                         io_metadatas.append(
                             BlockIOChromaMetadata(
                                 kind="block_io",
@@ -250,13 +275,19 @@ class EmbeddingStore:
                                 output_fields=meta.output_fields,
                                 direction="input",
                                 field_name=field_name,
-                                field_description=field_desc,
+                                field_description=doc_text,
                             ).to_chroma_metadatas()
                         )
-                for field_name, field_desc in b.output_descriptions.items():
-                    if field_desc:
+                output_field_names = set(b.output_descriptions) | set(b.output_dataframe_schemas)
+                for field_name in output_field_names:
+                    field_desc = b.output_descriptions.get(field_name, "")
+                    doc_text = field_desc or ""
+                    schema = _normalize_dataframe_schema(b.output_dataframe_schemas.get(field_name))
+                    if schema is not None:
+                        doc_text = schema.to_document_text("output", b.name, field_name)
+                    if doc_text:
                         io_ids.append(f"{BLOCK_ID_PREFIX}{b.block_id}:out:{field_name}")
-                        io_docs.append(f"{b.name} output {field_name}: {field_desc}")
+                        io_docs.append(f"{b.name} output {field_name}: {doc_text}")
                         io_metadatas.append(
                             BlockIOChromaMetadata(
                                 kind="block_io",
@@ -268,7 +299,7 @@ class EmbeddingStore:
                                 output_fields=meta.output_fields,
                                 direction="output",
                                 field_name=field_name,
-                                field_description=field_desc,
+                                field_description=doc_text,
                             ).to_chroma_metadatas()
                         )
             if io_ids:

@@ -85,6 +85,14 @@ class BlockDocumentInput(BaseModel):
     output_fields: List[str] = Field(default_factory=list)
     input_descriptions: Dict[str, str] = Field(default_factory=dict, description="Input identifier to description")
     output_descriptions: Dict[str, str] = Field(default_factory=dict, description="Output identifier to description")
+    input_dataframe_schemas: Dict[str, Any] = Field(
+        default_factory=dict,
+        description="Input field name -> DataFrameSchema or dict for DataFrame fields",
+    )
+    output_dataframe_schemas: Dict[str, Any] = Field(
+        default_factory=dict,
+        description="Output field name -> DataFrameSchema or dict for DataFrame fields",
+    )
 
     def to_document_text(self) -> str:
         in_f = ", ".join(self.input_fields) if self.input_fields else "none"

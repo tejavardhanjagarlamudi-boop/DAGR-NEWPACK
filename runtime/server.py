@@ -241,6 +241,23 @@ async def list_blocks_in_pack(pack_name: str):
         for block in pack_blocks
     ]
 
+
+@app.get("/blocks/{block_id}/dataframe-schemas")
+async def get_block_dataframe_schemas(block_id: str):
+    """
+    Return DataFrame schemas for the block's inputs and outputs.
+
+    Returns {"inputs": {field_name: schema_dict}, "outputs": {...}} with
+    table name, description, and columns (name, dtype, description, optional).
+    Returns 404 if the block is not found.
+    """
+    library = Library()
+    schemas = library.get_block_dataframe_schemas(block_id)
+    if schemas is None:
+        raise HTTPException(status_code=404, detail=f"Block '{block_id}' not found")
+    return schemas
+
+
 @app.get("/dags", response_model=List[PredefinedDAGInfo])
 async def list_predefined_dags():
     """List all predefined DAGs."""
