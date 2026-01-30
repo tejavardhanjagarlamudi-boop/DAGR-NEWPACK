@@ -45,8 +45,12 @@ packages = [
     {include = "agent"},
     {include = "packs"},
     {include = "runtime"},
-    {include = "template"}
+    {include = "template"},
+    {include = "scripts"}
 ]
+
+[tool.poetry.scripts]
+generate-embeddings = "scripts.generate_embeddings:main"
 
 [build-system]
 requires = ["poetry-core>=2.0.0,<3.0.0"]

@@ -2,11 +2,23 @@
 """
 Regenerate the ChromaDB embedding index for all blocks and predefined DAGs in the Library.
 
-Run from project root:
-  poetry run python scripts/generate_embeddings.py
-  poetry run python scripts/generate_embeddings.py --packages packs.sample,packs.risk
-  poetry run python scripts/generate_embeddings.py -v
+Run via Poetry (from anywhere):
+  poetry run generate-embeddings
+  poetry run generate-embeddings --packages packs.sample,packs.risk
+  poetry run generate-embeddings -v
+
+Run via Python (from project root):
+  python scripts/generate_embeddings.py
+  python scripts/generate_embeddings.py --packages packs.sample,packs.risk
+  python scripts/generate_embeddings.py -v
 """
+# When run as a script (not via Poetry entry point), ensure project root is on sys.path
+if __name__ == "__main__":
+    import sys
+    from pathlib import Path
+    _root = Path(__file__).resolve().parent.parent
+    if str(_root) not in sys.path:
+        sys.path.insert(0, str(_root))
 
 import argparse
 from runtime.library import Library
