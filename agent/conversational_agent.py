@@ -6,7 +6,7 @@ from langchain_core.messages import HumanMessage, AIMessage, BaseMessage
 from agent.llm import get_default_llm
 from agent.prompts import get_need_dag_router_prompt
 from agent.dag_generator import DAGGenerator
-from runtime.dag.dag import DAG
+from runtime.dag.dag import DAG, TransitionDAGNode
 
 # Maximum number of conversation turns to keep in history (each turn = user + assistant)
 MAX_HISTORY_CONVERSATIONS = 6
@@ -48,18 +48,53 @@ class ConversationalAgent:
         text = (response.content or "").strip().upper()
         return text.startswith("YES")
 
-    def _dag_to_text(self, dag: DAG) -> str:
-        """Format the DAG as human-readable text (nodes and edges)."""
-        lines = ["\n\n**Pipeline (DAG):**", "\n*Steps:*"]
+    def _dag_graphviz(self, dag: DAG) -> str:
+        """Return a structural description of the DAG in Graphviz (DOT) syntax."""
+        lines = ["digraph pipeline {", "  rankdir=LR;"]
         for node_id, node in dag.nodes.items():
-            lines.append(f"  • {node_id} → block: `{node.blockId}`")
-        lines.append("\n*Dependencies:*")
+            label = node.name.replace('"', '\\"')[:40]
+            shape = "ellipse" if node.blockId == "transition" else "box"
+            lines.append(f'  "{node_id}" [label="{label}", shape={shape}];')
         for edge in dag.edges:
-            lines.append(f"  • {edge.source} → {edge.target}")
+            lines.append(f'  "{edge.source}" -> "{edge.target}";')
+        lines.append("}")
         return "\n".join(lines)
 
+    def _dag_operation_mappings(self, dag: DAG) -> str:
+        """Return mappings of node/operation to block (non-transition nodes only)."""
+        lines = ["*Operation → block:*"]
+        for node_id, node in dag.nodes.items():
+            if node.blockId == "transition":
+                continue
+            lines.append(f"  • **{node_id}** (operation: {node.name}) → block `{node.blockId}`")
+        return "\n".join(lines) if len(lines) > 1 else "*Operation → block:* (none)"
+
+    def _dag_transition_descriptions(self, dag: DAG) -> str:
+        """Return descriptions of transition blocks between blocks."""
+        lines = ["*Transition blocks (data transformation config):*"]
+        for node_id, node in dag.nodes.items():
+            if not isinstance(node, TransitionDAGNode):
+                continue
+            config = node.data_transformation_config or ""
+            lines.append(f"  • **{node_id}** ({node.name})")
+            lines.append("    " + config.replace("\n", "\n    ") if config else "    (no config)")
+        return "\n".join(lines) if any(isinstance(n, TransitionDAGNode) for n in dag.nodes.values()) else "*Transition blocks:* none"
+
+    def _dag_to_text(self, dag: DAG) -> str:
+        """Format the DAG with structural (graphviz), operation→block mappings, and transition descriptions."""
+        sections = [
+            "\n\n**Pipeline (DAG)**",
+            "\n1. *Structure (Graphviz)*",
+            "```",
+            self._dag_graphviz(dag),
+            "```",
+            "\n2. " + self._dag_operation_mappings(dag),
+            "\n3. " + self._dag_transition_descriptions(dag),
+        ]
+        return "\n".join(sections)
+
     def _dag_summary_text(self, dag: DAG) -> str:
-        """Build a short summary message and append text version of the DAG."""
+        """Build a short summary message and append structural/mapping/transition DAG description."""
         n_nodes = len(dag.nodes)
         n_edges = len(dag.edges)
         summary = (

@@ -21,7 +21,7 @@ class Library:
             cls._instance = super(Library, cls).__new__(cls)
         return cls._instance
 
-    def __init__(self, packages: List[str] = ['packs.sample', 'packs.risk']):
+    def __init__(self, packages: List[str] = ['packs.sample', 'packs.system', 'packs.risk']):
         if not Library._initialized:
             self.blocks: Dict[str, BlockTemplate] = {}
             self.predefined_dags: Dict[str, DAG] = {}

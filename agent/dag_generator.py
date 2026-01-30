@@ -3,7 +3,7 @@ from runtime.dag.dag import DAG
 from typing import List, Dict, Tuple
 from template.block_template import BlockTemplate
 from runtime.library import Library
-from runtime.dag.dag import DAGNode, Edge
+from runtime.dag.dag import DAGNode, Edge, TransitionDAGNode
 from langchain_openai import AzureChatOpenAI
 from langchain_core.output_parsers import PydanticOutputParser
 from pydantic import BaseModel, Field
@@ -112,44 +112,81 @@ class DAGGenerator:
         
         return result.atomic_actions, action_edges
 
+    def _build_transformation_description(self, source_block: BlockTemplate, target_block: BlockTemplate) -> str:
+        """Build a text description for mapping source block output to target block input."""
+        out_desc = source_block.get_output_descriptions()
+        in_desc = target_block.get_input_descriptions()
+        lines = [
+            "Upstream block outputs (to map from):",
+            *[f"  - {k}: {v or '(no description)'}" for k, v in (out_desc or {}).items()],
+            "",
+            "Downstream block expects (to map to):",
+            *[f"  - {k}: {v or '(no description)'}" for k, v in (in_desc or {}).items()],
+            "",
+            "Transformation: pass or reshape upstream output fields into the downstream input schema (future: DSL).",
+        ]
+        return "\n".join(lines)
+
+    def _insert_transition_nodes(self, dag: DAG) -> None:
+        """
+        Insert a transition block between every pair of connected block nodes.
+        Each transition node gets a data_transformation_config text built from
+        upstream output descriptions and downstream input descriptions.
+        """
+        new_nodes = dict(dag.nodes)
+        new_edges: List[Edge] = []
+        for edge in dag.edges:
+            source_node = dag.nodes.get(edge.source)
+            target_node = dag.nodes.get(edge.target)
+            if not source_node or not target_node:
+                new_edges.append(edge)
+                continue
+            source_block = self.library.get_block_by_id(source_node.blockId)
+            target_block = self.library.get_block_by_id(target_node.blockId)
+            # Skip transition if either block is missing or either is already a transition
+            if not source_block or not target_block or source_node.blockId == "transition" or target_node.blockId == "transition":
+                new_edges.append(edge)
+                continue
+            transition_id = f"transition_{edge.source}_{edge.target}"
+            description_text = self._build_transformation_description(source_block, target_block)
+            transition_node = TransitionDAGNode(
+                id=transition_id,
+                source_node_id=edge.source,
+                target_node_id=edge.target,
+                data_transformation_config=description_text,
+            )
+            new_nodes[transition_id] = transition_node
+            new_edges.append(Edge(source=edge.source, target=transition_id))
+            new_edges.append(Edge(source=transition_id, target=edge.target))
+        dag.nodes.clear()
+        dag.nodes.update(new_nodes)
+        dag.edges.clear()
+        dag.edges.extend(new_edges)
+
     def generate_dag_from_blocks(self, block_action_mapping: Dict[str, List[str]], action_edges: List[Tuple[str, str]]) -> DAG:
         """
         Generate a DAG based on the blocks and action edges.
+        Inserts transition nodes between block nodes with data transformation
+        descriptions derived from block input/output descriptions.
         
         Args:
             block_action_mapping: Dictionary mapping atomic actions to lists of block IDs that can perform them
             action_edges: List of tuples (source_action, target_action) representing dependencies
         
         Returns:
-            A DAG object with nodes and edges
-        
-        Output will be a json dictionary of the DAG.
-        Example output:
-        {
-            "nodes": [
-                {"id": "node1", "name": "action1", "description": "action1", "blockId": "block1"},
-                {"id": "node2", "name": "action2", "description": "action2", "blockId": "block2"},
-                {"id": "node3", "name": "action3", "description": "action3", "blockId": "block3"}
-            ],
-            "edges": [("node1", "node2"), ("node2", "node3")]
-        }
+            A DAG object with nodes and edges (including transition nodes between blocks)
         """
         dag = DAG()
         
         # Create a mapping from atomic actions to node IDs (since multiple blocks might handle the same action)
-        # For now, we'll use the first block found for each action
         action_to_node_id = {}
         
         # Create nodes for each atomic action
         for atomic_action, block_ids in block_action_mapping.items():
-            if block_ids:  # Only create node if we have at least one block
-                # Use the first block ID (TODO: handle multiple blocks - could create variant nodes)
+            if block_ids:
                 block_id = block_ids[0]
-                # Create a unique node ID (use atomic_action as the node ID)
                 node_id = atomic_action
                 action_to_node_id[atomic_action] = node_id
-                
-                # Create the DAG node
                 dag.add_node(DAGNode(
                     id=node_id,
                     name=atomic_action,
@@ -159,10 +196,12 @@ class DAGGenerator:
         
         # Create edges based on action dependencies
         for source_action, target_action in action_edges:
-            # Only add edge if both actions have corresponding nodes
             if source_action in action_to_node_id and target_action in action_to_node_id:
                 source_node_id = action_to_node_id[source_action]
                 target_node_id = action_to_node_id[target_action]
                 dag.add_edge(Edge(source=source_node_id, target=target_node_id))
+        
+        # Insert transition blocks between every connected pair of (non-transition) blocks
+        self._insert_transition_nodes(dag)
         
         return dag

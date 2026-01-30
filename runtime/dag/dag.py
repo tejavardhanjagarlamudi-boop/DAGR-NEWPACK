@@ -83,7 +83,7 @@ class DAGNode:
                 raise ValueError(f"Block with id '{self.blockId}' not found in library")
             
             self.block_instance = block
-            
+
             # Prepare inputs for execution (validation will happen in _extract_inputs)
             if self.inputs is None:
                 self.inputs = {}
@@ -121,6 +121,52 @@ class DAGNode:
             self._transition_to(ExecutionStatus.FAILED)
             self.execution_error = str(e)
             raise
+
+
+class TransitionDAGNode(DAGNode):
+    """
+    DAG node representing a transition between two blocks (output → input).
+    Holds source/target node ids and data_transformation_config; applies
+    config to the transition block in execute().
+    """
+
+    def __init__(
+        self,
+        id: str,
+        source_node_id: str,
+        target_node_id: str,
+        data_transformation_config: str,
+    ):
+        self.source_node_id = source_node_id
+        self.target_node_id = target_node_id
+        self.data_transformation_config = data_transformation_config
+        name = f"Transition: {source_node_id} → {target_node_id}"
+        description = f"Map output of '{source_node_id}' to input of '{target_node_id}'"
+        super().__init__(
+            id=id,
+            name=name,
+            description=description,
+            blockId="transition",
+        )
+
+    def execute(self) -> Optional[BaseModel]:
+        """Set transition block config from this node's data_transformation_config, then run block."""
+        try:
+            from runtime.library import Library
+        except ImportError:
+            import sys
+            import os
+            runtime_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+            if runtime_dir not in sys.path:
+                sys.path.insert(0, runtime_dir)
+            from runtime.library import Library
+        library = Library()
+        block = library.get_block_by_id(self.blockId)
+        if block is not None:
+            config_cls = block.get_block_config()
+            block.set_config(config_cls(data_transformation_config=self.data_transformation_config))
+        return super().execute()
+
 
 @dataclass
 class Edge:

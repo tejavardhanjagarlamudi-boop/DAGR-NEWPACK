@@ -18,7 +18,7 @@ from runtime.models import (
     DAGExecutionRequest, DAGExecutionResponse, NodeExecutionResult, ExecutionStatus,
     PackInfo, BlockInfo, PredefinedDAGInfo
 )
-from runtime.dag.dag import DAG, DAGNode, Edge
+from runtime.dag.dag import DAG, DAGNode, Edge, TransitionDAGNode
 from runtime.dag.execution_engine import ExecutionEngine
 from runtime.dag.exceptions import DAGValidationError, InvalidStateTransitionError
 from runtime.library import Library
@@ -55,15 +55,34 @@ async def execute_dag(request: DAGExecutionRequest):
     
     try:
         # Convert request to DAG object
-        nodes_dict = {}
+        nodes_dict: Dict[str, DAGNode] = {}
         for node_input in request.nodes:
-            node = DAGNode(
-                id=node_input.id,
-                name=node_input.name,
-                description=node_input.description,
-                blockId=node_input.blockId,
-                inputs=node_input.inputs
-            )
+            node: DAGNode
+            if node_input.blockId == "transition":
+                # Parse id "transition_{source}_{target}" to get source and target
+                prefix = "transition_"
+                if node_input.id.startswith(prefix):
+                    rest = node_input.id[len(prefix):]
+                    parts = rest.split("_", 1)
+                    source_node_id = parts[0] if parts else ""
+                    target_node_id = parts[1] if len(parts) > 1 else ""
+                else:
+                    source_node_id = ""
+                    target_node_id = ""
+                node = TransitionDAGNode(
+                    id=node_input.id,
+                    source_node_id=source_node_id,
+                    target_node_id=target_node_id,
+                    data_transformation_config=node_input.data_transformation_config or "",
+                )
+            else:
+                node = DAGNode(
+                    id=node_input.id,
+                    name=node_input.name,
+                    description=node_input.description,
+                    blockId=node_input.blockId,
+                    inputs=node_input.inputs,
+                )
             nodes_dict[node.id] = node
         
         edges = request.edges
@@ -262,19 +281,28 @@ async def execute_predefined_dag(dag_id: str):
         
         # Create a copy of the DAG to avoid modifying the original
         # We need to create new Node instances with fresh state
-        nodes_dict = {}
+        nodes_dict_copy: Dict[str, DAGNode] = {}
         for node_id, original_node in dag.nodes.items():
-            node = DAGNode(
-                id=original_node.id,
-                name=original_node.name,
-                description=original_node.description,
-                blockId=original_node.blockId,
-                inputs=original_node.inputs
-            )
-            nodes_dict[node.id] = node
+            node: DAGNode
+            if isinstance(original_node, TransitionDAGNode):
+                node = TransitionDAGNode(
+                    id=original_node.id,
+                    source_node_id=original_node.source_node_id,
+                    target_node_id=original_node.target_node_id,
+                    data_transformation_config=original_node.data_transformation_config,
+                )
+            else:
+                node = DAGNode(
+                    id=original_node.id,
+                    name=original_node.name,
+                    description=original_node.description,
+                    blockId=original_node.blockId,
+                    inputs=original_node.inputs,
+                )
+            nodes_dict_copy[node.id] = node
         
         edges = [Edge(source=edge.source, target=edge.target) for edge in dag.edges]
-        dag_copy = DAG(nodes=nodes_dict, edges=edges)
+        dag_copy = DAG(nodes=nodes_dict_copy, edges=edges)
         
         # Create execution engine
         engine = ExecutionEngine(dag_copy)
