@@ -1,18 +1,18 @@
 from template.block_template import BlockTemplate
 from typing import Type, List
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import numpy as np
 from scipy import stats
 
 class BetaCalculationInputs(BaseModel):
-    portfolio_returns: List[float]
-    market_returns: List[float]
+    portfolio_returns: List[float] = Field(description="Portfolio return series")
+    market_returns: List[float] = Field(description="Market return series")
 
 class BetaCalculationOutputs(BaseModel):
-    beta: float
-    alpha: float
-    correlation: float
-    r_squared: float
+    beta: float = Field(description="Portfolio beta vs market")
+    alpha: float = Field(description="Regression intercept (alpha)")
+    correlation: float = Field(description="Correlation with market")
+    r_squared: float = Field(description="R-squared of regression")
 
 class BetaCalculationConfig(BaseModel):
     window: int = 252

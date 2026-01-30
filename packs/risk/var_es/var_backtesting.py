@@ -1,20 +1,20 @@
 from template.block_template import BlockTemplate
 from typing import Type, List
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import numpy as np
 from scipy.stats import chi2
 
 class VaRBacktestingInputs(BaseModel):
-    var_series: List[float]
-    actual_returns: List[float]
+    var_series: List[float] = Field(description="VaR series (one per period)")
+    actual_returns: List[float] = Field(description="Actual returns for same periods")
 
 class VaRBacktestingOutputs(BaseModel):
-    coverage_ratio: float
-    exceptions_count: int
-    var_coverage_warn: bool
-    kupiec_lr: float
-    kupiec_p_value: float
-    expected_exceptions: float
+    coverage_ratio: float = Field(description="Ratio of actual to expected exceptions")
+    exceptions_count: int = Field(description="Number of VaR exceptions")
+    var_coverage_warn: bool = Field(description="True if coverage outside acceptable band")
+    kupiec_lr: float = Field(description="Kupiec likelihood ratio statistic")
+    kupiec_p_value: float = Field(description="Kupiec test p-value")
+    expected_exceptions: float = Field(description="Expected number of exceptions under null")
 
 class VaRBacktestingConfig(BaseModel):
     confidence_level: float = 0.95

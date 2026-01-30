@@ -13,7 +13,7 @@ from __future__ import annotations
 import os
 import re
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, List, Literal, Optional, Union
+from typing import TYPE_CHECKING, Any, List, Literal, Optional, Union, cast
 
 import numpy as np
 import chromadb
@@ -24,6 +24,7 @@ from dotenv import load_dotenv
 
 from runtime.embedding_models import (
     BlockDocumentInput,
+    BlockIOChromaMetadata,
     BlockSearchResult,
     DAGDocumentInput,
     DAGSearchResult,
@@ -73,10 +74,11 @@ class AzureOpenAIEmbeddingFunction(EmbeddingFunction):
         api_version: str = "2024-02-15-preview",
     ):
         from langchain_openai import AzureOpenAIEmbeddings
+        from pydantic import SecretStr
 
         self._embeddings = AzureOpenAIEmbeddings(
             azure_endpoint=azure_endpoint,
-            api_key=api_key,
+            api_key=SecretStr(api_key),
             azure_deployment=deployment,
             api_version=api_version,
         )
@@ -121,6 +123,8 @@ def _block_doc_inputs_from_library(library: "Library") -> List[BlockDocumentInpu
         out = block.get_block_outputs()
         input_fields = list(inp.model_fields.keys()) if issubclass(inp, BaseModel) else []
         output_fields = list(out.model_fields.keys()) if issubclass(out, BaseModel) else []
+        input_descriptions = block.get_input_descriptions()
+        output_descriptions = block.get_output_descriptions()
         result.append(
             BlockDocumentInput(
                 block_id=block.get_block_id(),
@@ -129,6 +133,8 @@ def _block_doc_inputs_from_library(library: "Library") -> List[BlockDocumentInpu
                 pack=pack,
                 input_fields=input_fields,
                 output_fields=output_fields,
+                input_descriptions=input_descriptions,
+                output_descriptions=output_descriptions,
             )
         )
     return result
@@ -222,6 +228,51 @@ class EmbeddingStore:
                 documents=[b.to_document_text() for b in blocks],
                 metadatas=[b.to_chroma_metadata().to_chroma_metadatas() for b in blocks],
             )
+            # Add one document per input/output description for semantic search over I/O descriptions
+            io_ids: List[str] = []
+            io_docs: List[str] = []
+            io_metadatas: List[dict] = []
+            for b in blocks:
+                meta = b.to_chroma_metadata()
+                meta_dict = meta.to_chroma_metadatas()
+                for field_name, field_desc in b.input_descriptions.items():
+                    if field_desc:
+                        io_ids.append(f"{BLOCK_ID_PREFIX}{b.block_id}:in:{field_name}")
+                        io_docs.append(f"{b.name} input {field_name}: {field_desc}")
+                        io_metadatas.append(
+                            BlockIOChromaMetadata(
+                                kind="block_io",
+                                block_id=b.block_id,
+                                name=b.name,
+                                description=b.description,
+                                pack=b.pack,
+                                input_fields=meta.input_fields,
+                                output_fields=meta.output_fields,
+                                direction="input",
+                                field_name=field_name,
+                                field_description=field_desc,
+                            ).to_chroma_metadatas()
+                        )
+                for field_name, field_desc in b.output_descriptions.items():
+                    if field_desc:
+                        io_ids.append(f"{BLOCK_ID_PREFIX}{b.block_id}:out:{field_name}")
+                        io_docs.append(f"{b.name} output {field_name}: {field_desc}")
+                        io_metadatas.append(
+                            BlockIOChromaMetadata(
+                                kind="block_io",
+                                block_id=b.block_id,
+                                name=b.name,
+                                description=b.description,
+                                pack=b.pack,
+                                input_fields=meta.input_fields,
+                                output_fields=meta.output_fields,
+                                direction="output",
+                                field_name=field_name,
+                                field_description=field_desc,
+                            ).to_chroma_metadatas()
+                        )
+            if io_ids:
+                coll.add(ids=io_ids, documents=io_docs, metadatas=io_metadatas)
 
         dags = _dag_doc_inputs_from_library(library)
         if dags:
@@ -247,7 +298,12 @@ class EmbeddingStore:
         Returns a list of BlockSearchResult and/or DAGSearchResult, ordered by similarity.
         """
         coll = self._get_collection()
-        where = {"kind": kind} if kind else None
+        if kind == "block":
+            where: Optional[Any] = cast(Any, {"kind": {"$in": ["block", "block_io"]}})
+        elif kind == "dag":
+            where = {"kind": "dag"}
+        else:
+            where = None
         res = coll.query(
             query_texts=[query],
             n_results=n_results,
@@ -255,24 +311,41 @@ class EmbeddingStore:
             include=["metadatas", "distances"],
         )
         out: List[LibrarySearchResult] = []
+        seen_block_ids: set[str] = set()
         ids = res.get("ids") or [[]]
         metadatas = res.get("metadatas") or [[]]
         distances = res.get("distances") or [[]]
+        block_hits: List[tuple[float, BlockSearchResult]] = []
+        dag_hits: List[DAGSearchResult] = []
         for i, id_ in enumerate(ids[0] if ids else []):
             meta = (metadatas[0][i] if metadatas and i < len(metadatas[0]) else {}) or {}
             dist = (distances[0][i] if distances and i < len(distances[0]) else None) or 0.0
             if id_.startswith(BLOCK_ID_PREFIX):
-                out.append(BlockSearchResult.from_chroma_hit(id_, meta, dist))
+                hit = BlockSearchResult.from_chroma_hit(id_, meta, dist)
+                block_hits.append((hit.score, hit))
             else:
-                out.append(DAGSearchResult.from_chroma_hit(id_, meta, dist))
+                dag_hits.append(DAGSearchResult.from_chroma_hit(id_, meta, dist))
+        # Deduplicate block hits by block_id, keeping highest score
+        for score, hit in sorted(block_hits, key=lambda x: -x[0]):
+            if hit.block_id not in seen_block_ids:
+                seen_block_ids.add(hit.block_id)
+                out.append(hit)
+        for d in dag_hits:
+            out.append(d)
+        # Restore order by score (descending)
+        out.sort(key=lambda r: r.score if hasattr(r, "score") else 0.0, reverse=True)
         return out
 
     def get_block_ids(self) -> List[str]:
-        """Return all stored block IDs (from Chroma metadata)."""
+        """Return all stored block IDs (main block documents only, not I/O description docs)."""
         coll = self._get_collection()
         res = coll.get(where={"kind": "block"}, include=[])
         ids = res.get("ids") or []
-        return [x.replace(BLOCK_ID_PREFIX, "", 1) for x in ids if x.startswith(BLOCK_ID_PREFIX)]
+        return [
+            x.replace(BLOCK_ID_PREFIX, "", 1)
+            for x in ids
+            if x.startswith(BLOCK_ID_PREFIX) and ":in:" not in x and ":out:" not in x
+        ]
 
     def get_dag_ids(self) -> List[str]:
         """Return all stored DAG IDs (from Chroma metadata)."""

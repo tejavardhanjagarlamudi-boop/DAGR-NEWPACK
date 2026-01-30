@@ -1,11 +1,11 @@
 from template.block_template import BlockTemplate
 from typing import Type, List, Dict, cast
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import numpy as np
 from scipy import stats
 
 class DistributionStatsInputs(BaseModel):
-    returns_series: List[float]
+    returns_series: List[float] = Field(description="Return series for distribution analysis")
 
 class DistributionStatsConfig(BaseModel):
     enable_mean_std: bool = True
@@ -14,11 +14,11 @@ class DistributionStatsConfig(BaseModel):
     percentile_levels: List[int] = [1, 5, 10, 25, 50, 75, 90, 95, 99]
 
 class DistributionStatsOutputs(BaseModel):
-    mean: float
-    standard_deviation: float
-    skewness: float
-    kurtosis: float
-    percentiles: Dict[str, float]
+    mean: float = Field(description="Mean return")
+    standard_deviation: float = Field(description="Standard deviation")
+    skewness: float = Field(description="Distribution skewness")
+    kurtosis: float = Field(description="Distribution kurtosis")
+    percentiles: Dict[str, float] = Field(description="Percentile levels (e.g. 1, 5, 95, 99)")
 
 class DistributionStatsBlock(BlockTemplate[DistributionStatsInputs, DistributionStatsOutputs, DistributionStatsConfig]):
     """

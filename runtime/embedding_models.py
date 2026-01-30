@@ -8,12 +8,30 @@ and the structures returned from semantic search for use by the Library and agen
 from __future__ import annotations
 
 import json
-from typing import Any, List, Literal, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from pydantic import BaseModel, Field
 
 
 # ----- ChromaDB storage: metadata / document structures -----
+
+
+class BlockIOChromaMetadata(BaseModel):
+    """Metadata for a block input/output description document. All values Chroma-safe."""
+
+    kind: Literal["block_io"] = "block_io"
+    block_id: str = Field(description="Block ID (for mapping hit back to block)")
+    name: str = Field(description="Block name")
+    description: str = Field(description="Block description")
+    pack: str = Field(description="Pack name")
+    input_fields: str = Field(description="JSON-encoded list of input field names")
+    output_fields: str = Field(description="JSON-encoded list of output field names")
+    direction: Literal["input", "output"] = Field(description="Input or output")
+    field_name: str = Field(description="Field identifier")
+    field_description: str = Field(description="Description of the field")
+
+    def to_chroma_metadatas(self) -> dict[str, str | int | float | bool]:
+        return self.model_dump()
 
 
 class BlockChromaMetadata(BaseModel):
@@ -65,6 +83,8 @@ class BlockDocumentInput(BaseModel):
     pack: str
     input_fields: List[str] = Field(default_factory=list)
     output_fields: List[str] = Field(default_factory=list)
+    input_descriptions: Dict[str, str] = Field(default_factory=dict, description="Input identifier to description")
+    output_descriptions: Dict[str, str] = Field(default_factory=dict, description="Output identifier to description")
 
     def to_document_text(self) -> str:
         in_f = ", ".join(self.input_fields) if self.input_fields else "none"
@@ -131,11 +151,13 @@ class BlockSearchResult(BaseModel):
         metadata: dict[str, Any],
         distance: Optional[float] = None,
     ) -> BlockSearchResult:
-        # Chroma id is "block:{block_id}"
-        block_id = id_.replace("block:", "", 1) if id_.startswith("block:") else id_
+        # Chroma id is "block:{block_id}" or "block:{block_id}:in:{field}" / "block:{block_id}:out:{field}"
+        if ":in:" in id_ or ":out:" in id_:
+            block_id = metadata.get("block_id", "")
+        else:
+            block_id = id_.replace("block:", "", 1) if id_.startswith("block:") else id_
         input_fields = json.loads(metadata.get("input_fields") or "[]")
         output_fields = json.loads(metadata.get("output_fields") or "[]")
-        # Chroma returns distance (L2); convert to a similarity score: 1 / (1 + distance)
         score = 1.0 / (1.0 + (distance or 0.0))
         return cls(
             block_id=block_id,

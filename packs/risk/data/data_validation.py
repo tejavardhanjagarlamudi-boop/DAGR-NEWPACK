@@ -1,16 +1,16 @@
 from template.block_template import BlockTemplate
 from typing import Type, List, Dict, Any, Optional
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import pandas as pd
 from datetime import datetime, timedelta
 from runtime.exceptions.execution_error import ExecutionError
 
 class DataValidationInputs(BaseModel):
-    raw_data: Dict[str, Any]
+    raw_data: Dict[str, Any] = Field(description="Raw data to validate (prices, positions, etc.)")
 
 class DataValidationOutputs(BaseModel):
-    validated_data: Dict[str, Any]
-    validation_results: Dict[str, Any]
+    validated_data: Dict[str, Any] = Field(description="Validated data passing quality checks")
+    validation_results: Dict[str, Any] = Field(description="Per-validator results and flags")
 
 class DataValidationConfig(BaseModel):
     enable_schema_check: bool = True

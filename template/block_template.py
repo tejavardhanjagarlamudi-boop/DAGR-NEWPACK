@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from typing import Any, Type, TypeVar, Generic, cast
+from typing import Any, Dict, Type, TypeVar, Generic, cast
 from pydantic import BaseModel
 
 # Type variables for generic block template
@@ -106,3 +106,31 @@ class BlockTemplate(ABC, Generic[InputType, OutputType, ConfigType]):
     @abstractmethod
     def get_block_outputs(self) -> Type[BaseModel]:
         raise NotImplementedError("get_block_outputs method must be implemented")
+
+    def get_input_descriptions(self) -> Dict[str, str]:
+        """
+        Return a dictionary mapping each input identifier (field name) to its description.
+        Default implementation introspects the Input model's Field descriptions.
+        Subclasses may override for custom descriptions.
+        """
+        inp = self.get_block_inputs()
+        if not issubclass(inp, BaseModel):
+            return {}
+        return {
+            name: (getattr(f, "description", None) or "")
+            for name, f in inp.model_fields.items()
+        }
+
+    def get_output_descriptions(self) -> Dict[str, str]:
+        """
+        Return a dictionary mapping each output identifier (field name) to its description.
+        Default implementation introspects the Output model's Field descriptions.
+        Subclasses may override for custom descriptions.
+        """
+        out = self.get_block_outputs()
+        if not issubclass(out, BaseModel):
+            return {}
+        return {
+            name: (getattr(f, "description", None) or "")
+            for name, f in out.model_fields.items()
+        }

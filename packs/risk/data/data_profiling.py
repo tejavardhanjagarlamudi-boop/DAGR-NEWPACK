@@ -1,15 +1,15 @@
 from template.block_template import BlockTemplate
 from typing import Type, Dict, Any, List
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import pandas as pd
 import numpy as np
 
 class DataProfilingInputs(BaseModel):
-    validated_data: Dict[str, Any]
+    validated_data: Dict[str, Any] = Field(description="Validated data to profile")
 
 class DataProfilingOutputs(BaseModel):
-    quality_metrics: Dict[str, Any]
-    outlier_flags: List[Dict[str, Any]]
+    quality_metrics: Dict[str, Any] = Field(description="Completeness, accuracy, consistency metrics")
+    outlier_flags: List[Dict[str, Any]] = Field(description="Detected outliers and flags")
 
 class DataProfilingConfig(BaseModel):
     enable_quality_metrics: bool = True

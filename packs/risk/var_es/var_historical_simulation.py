@@ -1,22 +1,22 @@
 from template.block_template import BlockTemplate
 from typing import Type, List, Dict, Any
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import numpy as np
 import pandas as pd
 from datetime import datetime, timedelta
 
 class VaRHistoricalSimulationInputs(BaseModel):
-    weights: List[Dict[str, Any]]
-    valuations: List[Dict[str, Any]] = []
-    historical_prices: List[Dict[str, Any]]
-    historical_fx: List[Dict[str, Any]] = []
+    weights: List[Dict[str, Any]] = Field(description="Portfolio weights by asset")
+    valuations: List[Dict[str, Any]] = Field(default_factory=list, description="Position valuations")
+    historical_prices: List[Dict[str, Any]] = Field(description="Historical price series by asset")
+    historical_fx: List[Dict[str, Any]] = Field(default_factory=list, description="Historical FX rates")
 
 class VaRHistoricalSimulationOutputs(BaseModel):
-    var_value: float
-    confidence_level: float
-    exceptions_30d: int
-    coverage_ratio: float
-    lookback_days: int
+    var_value: float = Field(description="Value at Risk (loss at confidence level)")
+    confidence_level: float = Field(description="Confidence level (e.g. 0.95)")
+    exceptions_30d: int = Field(description="Backtest exceptions in last 30 days")
+    coverage_ratio: float = Field(description="Actual vs expected exception ratio")
+    lookback_days: int = Field(description="Number of days in lookback window")
 
 class VaRHistoricalSimulationConfig(BaseModel):
     lookback_window: int = 250

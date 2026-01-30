@@ -1,20 +1,20 @@
 from template.block_template import BlockTemplate
 from typing import Type, List
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import numpy as np
 import pandas as pd
 
 class AlphaCalculationInputs(BaseModel):
-    portfolio_returns: List[float]
-    benchmark_returns: List[float]
-    risk_free_rate: float = 0.0
-    beta_window: int = 252
+    portfolio_returns: List[float] = Field(description="Portfolio return series")
+    benchmark_returns: List[float] = Field(description="Benchmark return series")
+    risk_free_rate: float = Field(default=0.0, description="Risk-free rate (e.g. T-bill)")
+    beta_window: int = Field(default=252, description="Window for beta estimation (trading days)")
 
 class AlphaCalculationOutputs(BaseModel):
-    alpha_value: float
-    alpha_daily: float
-    active_return: float
-    beta: float
+    alpha_value: float = Field(description="Jensen alpha (annualized)")
+    alpha_daily: float = Field(description="Daily alpha")
+    active_return: float = Field(description="Portfolio minus benchmark return")
+    beta: float = Field(description="Portfolio beta vs benchmark")
 
 class AlphaCalculationConfig(BaseModel):
     beta_window: int = 252

@@ -1,22 +1,22 @@
 from template.block_template import BlockTemplate
 from typing import Type, List, Dict, Any
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import numpy as np
 
 class TrackingErrorInputs(BaseModel):
-    factor_exposures_portfolio: Dict[str, float]
-    factor_exposures_benchmark: Dict[str, float] = {}
-    factor_covariance_matrix: Dict[str, Any] = {}
-    idiosyncratic_variance: Dict[str, float] = {}
-    weights: List[float] = []
+    factor_exposures_portfolio: Dict[str, float] = Field(description="Portfolio factor exposures")
+    factor_exposures_benchmark: Dict[str, float] = Field(default_factory=dict, description="Benchmark factor exposures")
+    factor_covariance_matrix: Dict[str, Any] = Field(default_factory=dict, description="Factor covariance matrix")
+    idiosyncratic_variance: Dict[str, float] = Field(default_factory=dict, description="Idiosyncratic variance by asset")
+    weights: List[float] = Field(default_factory=list, description="Portfolio weights")
 
 class TrackingErrorOutputs(BaseModel):
-    tracking_error: float
-    factor_risk: float
-    idiosyncratic_risk: float
-    factor_percentage: float
-    idiosyncratic_percentage: float
-    active_exposures: Dict[str, float]
+    tracking_error: float = Field(description="Ex-ante tracking error")
+    factor_risk: float = Field(description="Factor component of tracking error")
+    idiosyncratic_risk: float = Field(description="Idiosyncratic component of tracking error")
+    factor_percentage: float = Field(description="Factor risk as % of total")
+    idiosyncratic_percentage: float = Field(description="Idiosyncratic risk as % of total")
+    active_exposures: Dict[str, float] = Field(description="Portfolio minus benchmark factor exposures")
 
 class TrackingErrorConfig(BaseModel):
     enable_factor_risk: bool = True

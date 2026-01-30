@@ -1,25 +1,25 @@
 from template.block_template import BlockTemplate
 from typing import Type, List, Dict, Any
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import pandas as pd
 import json
 
 class DataIngestionInputs(BaseModel):
-    data_source_config: dict = {}
-    file_paths: List[str] = []
-    api_endpoints: List[str] = []
-    prices: List[Dict[str, Any]] = []
-    fx_rates: List[Dict[str, Any]] = []
-    positions: List[Dict[str, Any]] = []
-    transactions: List[Dict[str, Any]] = []
-    benchmarks: List[Dict[str, Any]] = []
+    data_source_config: dict = Field(default_factory=dict, description="Configuration for data sources")
+    file_paths: List[str] = Field(default_factory=list, description="Paths to data files (CSV, Excel, JSON)")
+    api_endpoints: List[str] = Field(default_factory=list, description="API endpoints for data fetch")
+    prices: List[Dict[str, Any]] = Field(default_factory=list, description="Time series of security prices")
+    fx_rates: List[Dict[str, Any]] = Field(default_factory=list, description="Foreign exchange rates")
+    positions: List[Dict[str, Any]] = Field(default_factory=list, description="Portfolio positions")
+    transactions: List[Dict[str, Any]] = Field(default_factory=list, description="Transactions and cash flows")
+    benchmarks: List[Dict[str, Any]] = Field(default_factory=list, description="Benchmark total return series")
 
 class DataIngestionOutputs(BaseModel):
-    prices: List[Dict[str, Any]]
-    fx_rates: List[Dict[str, Any]]
-    positions: List[Dict[str, Any]]
-    transactions: List[Dict[str, Any]]
-    benchmarks: List[Dict[str, Any]]
+    prices: List[Dict[str, Any]] = Field(description="Ingested price time series")
+    fx_rates: List[Dict[str, Any]] = Field(description="Ingested FX rates")
+    positions: List[Dict[str, Any]] = Field(description="Ingested positions")
+    transactions: List[Dict[str, Any]] = Field(description="Ingested transactions")
+    benchmarks: List[Dict[str, Any]] = Field(description="Ingested benchmarks")
 
 class DataIngestionConfig(BaseModel):
     enable_file_ingestion: bool = True
