@@ -3,16 +3,24 @@ EmbeddingStore: a self-contained ChromaDB-backed store for blocks and DAGs.
 
 Builds an embedding database from the Library (blocks + predefined DAGs) and provides
 semantic search and listing APIs for use by the Library and agents.
+
+Uses Azure OpenAI embeddings when AZURE_OPENAI_ENDPOINT and AZURE_OPENAI_API_KEY are set;
+otherwise falls back to Chroma's default local embedding function.
 """
 
 from __future__ import annotations
 
+import os
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, List, Literal, Optional, Union
 
+import numpy as np
 import chromadb
+from chromadb import Documents, EmbeddingFunction, Embeddings
 from chromadb.config import Settings
 from chromadb.utils import embedding_functions
+from dotenv import load_dotenv
 
 from runtime.embedding_models import (
     BlockDocumentInput,
@@ -25,9 +33,77 @@ from runtime.embedding_models import (
 if TYPE_CHECKING:
     from runtime.library import Library
 
+# Load .env from project root (parent of runtime/)
+_env_path = Path(__file__).resolve().parent.parent / ".env"
+load_dotenv(_env_path)
+
 # ChromaDB ID prefixes to avoid collisions between blocks and DAGs
 BLOCK_ID_PREFIX = "block:"
 DAG_ID_PREFIX = "dag:"
+
+# Azure OpenAI embedding config (optional)
+AZURE_OPENAI_ENDPOINT = os.getenv("AZURE_OPENAI_ENDPOINT", "")
+AZURE_OPENAI_API_KEY = os.getenv("AZURE_OPENAI_API_KEY", "")
+AZURE_OPENAI_API_VERSION = os.getenv("AZURE_OPENAI_API_VERSION", "2024-02-15-preview")
+AZURE_OPENAI_EMBEDDING_DEPLOYMENT = os.getenv("AZURE_OPENAI_EMBEDDING_DEPLOYMENT", "text-embedding-ada-002")
+
+
+def _parse_azure_endpoint_base(full_url: str) -> tuple[str, str]:
+    """Parse a full Azure OpenAI URL into base endpoint and api_version."""
+    base, version = "", ""
+    # e.g. https://xxx.cognitiveservices.azure.com/openai/deployments/gpt-4o/chat/completions?api-version=2025-01-01-preview
+    match = re.match(
+        r"(https://[^/]+)/openai/deployments/[^/]+/[^?]+\?api-version=([^&]+)",
+        full_url.strip(),
+    )
+    if match:
+        base = match.group(1)
+        version = match.group(2)
+    return base, version
+
+
+class AzureOpenAIEmbeddingFunction(EmbeddingFunction):
+    """ChromaDB embedding function using Azure OpenAI embeddings."""
+
+    def __init__(
+        self,
+        azure_endpoint: str,
+        api_key: str,
+        deployment: str = "text-embedding-ada-002",
+        api_version: str = "2024-02-15-preview",
+    ):
+        from langchain_openai import AzureOpenAIEmbeddings
+
+        self._embeddings = AzureOpenAIEmbeddings(
+            azure_endpoint=azure_endpoint,
+            api_key=api_key,
+            azure_deployment=deployment,
+            api_version=api_version,
+        )
+
+    def __call__(self, input: Documents) -> Embeddings:
+        vectors = self._embeddings.embed_documents(list(input))
+        # Chroma expects List[ndarray]; LangChain returns List[List[float]]
+        return [np.array(v, dtype=np.float32) for v in vectors]
+
+
+def _get_embedding_function():  # type: ignore[no-any-return]
+    """Return Azure OpenAI embedding function if configured, else Chroma default (local)."""
+    endpoint = AZURE_OPENAI_ENDPOINT.strip()
+    key = (AZURE_OPENAI_API_KEY or "").strip()
+    if endpoint and key:
+        base, version = _parse_azure_endpoint_base(endpoint)
+        if not base:
+            base = endpoint
+        if not version:
+            version = AZURE_OPENAI_API_VERSION
+        return AzureOpenAIEmbeddingFunction(
+            azure_endpoint=base,
+            api_key=key,
+            deployment=AZURE_OPENAI_EMBEDDING_DEPLOYMENT,
+            api_version=version,
+        )
+    return embedding_functions.DefaultEmbeddingFunction()
 
 
 def _block_doc_inputs_from_library(library: "Library") -> List[BlockDocumentInput]:
@@ -79,7 +155,8 @@ class EmbeddingStore:
     Self-contained ChromaDB client and collection for DAGR library embeddings.
 
     - Persists to `persist_directory` (default: .chroma in cwd).
-    - Uses Chroma's DefaultEmbeddingFunction (all-MiniLM-L6-v2, runs locally).
+    - Uses Azure OpenAI embeddings when AZURE_OPENAI_* env vars are set; otherwise
+      Chroma's DefaultEmbeddingFunction (all-MiniLM-L6-v2, runs locally).
     - Single collection `dagr_library` with metadata `kind`: "block" | "dag".
 
     API for Library and agents:
@@ -98,7 +175,7 @@ class EmbeddingStore:
         self._collection_name = collection_name
         self._client: Optional[Any] = None
         self._collection: Optional[Any] = None
-        self._embedding_function = embedding_functions.DefaultEmbeddingFunction()
+        self._embedding_function = _get_embedding_function()
 
     def _ensure_client(self) -> Any:
         if self._client is None:
