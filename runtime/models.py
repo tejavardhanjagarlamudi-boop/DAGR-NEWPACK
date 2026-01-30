@@ -12,6 +12,7 @@ class NodeInput(BaseModel):
     description: str
     blockId: str
     inputs: Dict[str, Any]
+    data_transformation_config: Optional[str] = None  # for transition nodes when sent from client
 
 class DAGExecutionRequest(BaseModel):
     nodes: List[NodeInput]

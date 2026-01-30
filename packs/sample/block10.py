@@ -1,12 +1,12 @@
 from template.block_template import BlockTemplate
 from typing import Type
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 class Block10Inputs(BaseModel):
     pass  # Add input fields as needed
 
 class Block10Outputs(BaseModel):
-    result: str
+    result: str = Field(description="Output result string")
 
 class Block10Config(BaseModel):
     enabled: bool = True

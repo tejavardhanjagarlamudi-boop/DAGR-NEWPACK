@@ -1,31 +1,43 @@
-from fastapi import FastAPI, HTTPException
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+# Load .env from project root before any other imports that may use env vars
+_env_path = Path(__file__).resolve().parent.parent / ".env"
+load_dotenv(_env_path)
+
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from typing import Dict
 import time
 import logging
+import json
 
 from runtime.models import (
     DAGExecutionRequest, DAGExecutionResponse, NodeExecutionResult, ExecutionStatus,
     PackInfo, BlockInfo, PredefinedDAGInfo
 )
-from runtime.dag.dag import DAG, Node, Edge
+from runtime.dag.dag import DAG, DAGNode, Edge, TransitionDAGNode
 from runtime.dag.execution_engine import ExecutionEngine
 from runtime.dag.exceptions import DAGValidationError, InvalidStateTransitionError
 from runtime.library import Library
-from typing import List
+from typing import List, Literal, Optional, cast
+from agent.conversational_agent import ConversationalAgent
 
 logger = logging.getLogger(__name__)
 
 app = FastAPI(title="DAGR Execution Server", version="1.0.0")
 
-# Add CORS middleware
+# Add CORS middleware - allow all origins
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],  # Allows all origins
-    allow_credentials=True,
-    allow_methods=["*"],  # Allows all methods
+    allow_credentials=False,  # Cannot be True when allow_origins=["*"]
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],  # Explicitly allow all common methods
     allow_headers=["*"],  # Allows all headers
+    expose_headers=["*"],  # Expose all headers in response
+    max_age=3600,  # Cache preflight requests for 1 hour
 )
 
 @app.post("/execute", response_model=DAGExecutionResponse)
@@ -43,15 +55,34 @@ async def execute_dag(request: DAGExecutionRequest):
     
     try:
         # Convert request to DAG object
-        nodes_dict = {}
+        nodes_dict: Dict[str, DAGNode] = {}
         for node_input in request.nodes:
-            node = Node(
-                id=node_input.id,
-                name=node_input.name,
-                description=node_input.description,
-                blockId=node_input.blockId,
-                inputs=node_input.inputs
-            )
+            node: DAGNode
+            if node_input.blockId == "transition":
+                # Parse id "transition_{source}_{target}" to get source and target
+                prefix = "transition_"
+                if node_input.id.startswith(prefix):
+                    rest = node_input.id[len(prefix):]
+                    parts = rest.split("_", 1)
+                    source_node_id = parts[0] if parts else ""
+                    target_node_id = parts[1] if len(parts) > 1 else ""
+                else:
+                    source_node_id = ""
+                    target_node_id = ""
+                node = TransitionDAGNode(
+                    id=node_input.id,
+                    source_node_id=source_node_id,
+                    target_node_id=target_node_id,
+                    data_transformation_config=node_input.data_transformation_config or "",
+                )
+            else:
+                node = DAGNode(
+                    id=node_input.id,
+                    name=node_input.name,
+                    description=node_input.description,
+                    blockId=node_input.blockId,
+                    inputs=node_input.inputs,
+                )
             nodes_dict[node.id] = node
         
         edges = request.edges
@@ -155,6 +186,30 @@ async def health_check():
     """Health check endpoint."""
     return {"status": "healthy"}
 
+
+@app.get("/search")
+async def search_blocks_and_dags(
+    q: str,
+    kind: Optional[str] = None,
+    n: int = 10,
+):
+    """
+    Semantic search over blocks and predefined DAGs using the embedding store.
+
+    - q: query text (e.g. "ingest prices", "VaR backtesting")
+    - kind: restrict to "block" or "dag"; omit for both
+    - n: max results (default 10)
+
+    Returns BlockSearchResult and/or DAGSearchResult ordered by similarity.
+    """
+    if not q or not q.strip():
+        return []
+    kind_arg: Optional[Literal["block", "dag"]] = (
+        cast(Literal["block", "dag"], kind) if kind in ("block", "dag") else None
+    )
+    store = Library().get_embedding_store()
+    return store.search(query=q.strip(), kind=kind_arg, n_results=max(1, min(n, 100)))
+
 @app.get("/packs", response_model=List[PackInfo])
 async def list_packs():
     """List all installed packs."""
@@ -185,6 +240,23 @@ async def list_blocks_in_pack(pack_name: str):
         )
         for block in pack_blocks
     ]
+
+
+@app.get("/blocks/{block_id}/dataframe-schemas")
+async def get_block_dataframe_schemas(block_id: str):
+    """
+    Return DataFrame schemas for the block's inputs and outputs.
+
+    Returns {"inputs": {field_name: schema_dict}, "outputs": {...}} with
+    table name, description, and columns (name, dtype, description, optional).
+    Returns 404 if the block is not found.
+    """
+    library = Library()
+    schemas = library.get_block_dataframe_schemas(block_id)
+    if schemas is None:
+        raise HTTPException(status_code=404, detail=f"Block '{block_id}' not found")
+    return schemas
+
 
 @app.get("/dags", response_model=List[PredefinedDAGInfo])
 async def list_predefined_dags():
@@ -226,19 +298,28 @@ async def execute_predefined_dag(dag_id: str):
         
         # Create a copy of the DAG to avoid modifying the original
         # We need to create new Node instances with fresh state
-        nodes_dict = {}
+        nodes_dict_copy: Dict[str, DAGNode] = {}
         for node_id, original_node in dag.nodes.items():
-            node = Node(
-                id=original_node.id,
-                name=original_node.name,
-                description=original_node.description,
-                blockId=original_node.blockId,
-                inputs=original_node.inputs
-            )
-            nodes_dict[node.id] = node
+            node: DAGNode
+            if isinstance(original_node, TransitionDAGNode):
+                node = TransitionDAGNode(
+                    id=original_node.id,
+                    source_node_id=original_node.source_node_id,
+                    target_node_id=original_node.target_node_id,
+                    data_transformation_config=original_node.data_transformation_config,
+                )
+            else:
+                node = DAGNode(
+                    id=original_node.id,
+                    name=original_node.name,
+                    description=original_node.description,
+                    blockId=original_node.blockId,
+                    inputs=original_node.inputs,
+                )
+            nodes_dict_copy[node.id] = node
         
         edges = [Edge(source=edge.source, target=edge.target) for edge in dag.edges]
-        dag_copy = DAG(nodes=nodes_dict, edges=edges)
+        dag_copy = DAG(nodes=nodes_dict_copy, edges=edges)
         
         # Create execution engine
         engine = ExecutionEngine(dag_copy)
@@ -332,3 +413,80 @@ async def execute_predefined_dag(dag_id: str):
             status_code=500,
             detail=f"Internal server error: {str(e)}"
         )
+
+
+@app.websocket("/ws/chat")
+async def websocket_chat(websocket: WebSocket):
+    """
+    WebSocket endpoint for chat interface.
+    Handles bidirectional communication with the frontend chat interface.
+    """
+    await websocket.accept()
+    logger.info("WebSocket connection established")
+    
+    # Create a new agent instance for this connection
+    agent = ConversationalAgent()
+    
+    try:
+        while True:
+            # Receive message from client
+            data = await websocket.receive_text()
+            
+            try:
+                message_data = json.loads(data)
+                message_type = message_data.get("type", "message")
+                content = message_data.get("content", "")
+                
+                if message_type == "message" and content:
+                    # Stream response back to client with sequence numbers
+                    async for sequence, chunk in agent.chat(content):
+                        await websocket.send_text(json.dumps({
+                            "type": "chunk",
+                            "sequence": sequence,
+                            "content": chunk
+                        }))
+                    
+                    # Send completion signal; attach DAG if the agent generated one
+                    complete_payload: Dict = {"type": "complete", "content": ""}
+                    if agent.last_dag is not None:
+                        complete_payload["dag"] = json.loads(agent.last_dag.serialize())
+                    await websocket.send_text(json.dumps(complete_payload))
+                else:
+                    # Invalid message format
+                    await websocket.send_text(json.dumps({
+                        "type": "error",
+                        "message": "Invalid message format"
+                    }))
+                    
+            except json.JSONDecodeError:
+                # If it's not JSON, treat as plain text message
+                async for sequence, chunk in agent.chat(data):
+                    await websocket.send_text(json.dumps({
+                        "type": "chunk",
+                        "sequence": sequence,
+                        "content": chunk
+                    }))
+                
+                # Send completion signal; attach DAG if the agent generated one
+                complete_payload = {"type": "complete", "content": ""}
+                if agent.last_dag is not None:
+                    complete_payload["dag"] = json.loads(agent.last_dag.serialize())
+                await websocket.send_text(json.dumps(complete_payload))
+            except Exception as e:
+                logger.error(f"Error processing message: {str(e)}", exc_info=True)
+                await websocket.send_text(json.dumps({
+                    "type": "error",
+                    "message": f"Error processing message: {str(e)}"
+                }))
+                
+    except WebSocketDisconnect:
+        logger.info("WebSocket connection closed")
+    except Exception as e:
+        logger.error(f"WebSocket error: {str(e)}", exc_info=True)
+        try:
+            await websocket.send_text(json.dumps({
+                "type": "error",
+                "message": f"Server error: {str(e)}"
+            }))
+        except:
+            pass

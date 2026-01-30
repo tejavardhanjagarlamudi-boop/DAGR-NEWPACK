@@ -392,3 +392,41 @@ def test_execute_nonexistent_predefined_dag(client):
     detail = response.json()["detail"]
     assert "not found" in detail.lower() or "nonexistent_dag" in detail.lower()
 
+
+def test_search_blocks_and_dags(client):
+    """Test semantic search over blocks and DAGs (embedding store)."""
+    response = client.get("/search", params={"q": "ingest data", "kind": "block", "n": 5})
+    assert response.status_code == status.HTTP_200_OK
+    data = response.json()
+    assert isinstance(data, list)
+    for item in data:
+        assert "block_id" in item or "dag_id" in item
+        assert "score" in item
+        if "block_id" in item:
+            assert "name" in item and "description" in item and "pack" in item
+
+
+def test_search_empty_query(client):
+    """Test search with empty query returns empty list."""
+    response = client.get("/search", params={"q": " "})
+    assert response.status_code == status.HTTP_200_OK
+    assert response.json() == []
+
+
+def test_get_block_dataframe_schemas(client):
+    """Test GET /blocks/{block_id}/dataframe-schemas returns inputs/outputs dict."""
+    # Use a known block (Block01 from sample pack)
+    response = client.get("/blocks/Block01/dataframe-schemas")
+    assert response.status_code == status.HTTP_200_OK
+    data = response.json()
+    assert "inputs" in data
+    assert "outputs" in data
+    assert isinstance(data["inputs"], dict)
+    assert isinstance(data["outputs"], dict)
+
+
+def test_get_block_dataframe_schemas_not_found(client):
+    """Test GET /blocks/{block_id}/dataframe-schemas returns 404 for unknown block."""
+    response = client.get("/blocks/NonExistentBlock123/dataframe-schemas")
+    assert response.status_code == status.HTTP_404_NOT_FOUND
+

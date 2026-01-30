@@ -1,17 +1,17 @@
 from template.block_template import BlockTemplate
 from typing import Type
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 class ExpectedReturnInputs(BaseModel):
-    risk_free_rate: float
-    beta: float
-    market_return: float
+    risk_free_rate: float = Field(description="Risk-free rate (annual)")
+    beta: float = Field(description="Asset or portfolio beta")
+    market_return: float = Field(description="Expected market return (annual)")
 
 class ExpectedReturnOutputs(BaseModel):
-    expected_return_annual: float
-    expected_return_daily: float
-    expected_return_bps: float
-    expected_return_bps_daily: float
+    expected_return_annual: float = Field(description="CAPM expected return (annual)")
+    expected_return_daily: float = Field(description="Expected return (daily)")
+    expected_return_bps: float = Field(description="Expected return in basis points (annual)")
+    expected_return_bps_daily: float = Field(description="Expected return in basis points (daily)")
 
 class ExpectedReturnConfig(BaseModel):
     trading_days_per_year: int = 252

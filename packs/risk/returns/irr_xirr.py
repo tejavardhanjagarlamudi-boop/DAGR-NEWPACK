@@ -1,20 +1,20 @@
 from template.block_template import BlockTemplate
 from typing import Type, Optional, List
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import numpy as np
 import pandas as pd
 from scipy.optimize import fsolve, newton
 from datetime import datetime, timedelta
 
 class IRRXIRRInputs(BaseModel):
-    cash_flows: List[float]
-    dates: List[str]
-    initial_value: float
+    cash_flows: List[float] = Field(description="Cash flow amounts (positive inflows, negative outflows)")
+    dates: List[str] = Field(description="Dates corresponding to each cash flow (ISO format)")
+    initial_value: float = Field(description="Initial investment value")
 
 class IRRXIRROutputs(BaseModel):
-    irr_value: Optional[float] = None
-    xirr_value: Optional[float] = None
-    reason: Optional[str] = None
+    irr_value: Optional[float] = Field(default=None, description="Internal rate of return (regular intervals)")
+    xirr_value: Optional[float] = Field(default=None, description="Extended IRR (irregular intervals)")
+    reason: Optional[str] = Field(default=None, description="Status or error message")
 
 class IRRXIRRConfig(BaseModel):
     enable_irr: bool = True

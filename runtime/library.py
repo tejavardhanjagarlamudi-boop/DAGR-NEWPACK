@@ -1,10 +1,16 @@
 import importlib
 import inspect
 import pkgutil
-from typing import List, Dict, Optional
+from typing import Dict, List, Optional
+
+from pydantic import BaseModel
+
 from template.block_template import BlockTemplate
 from template.dag_template import DAGTemplate
 from runtime.dag.dag import DAG
+from runtime.embedding_store import EmbeddingStore
+from runtime.embedding_models import BlockSearchResult, DAGSearchResult
+
 
 class Library:
     _instance = None
@@ -15,11 +21,12 @@ class Library:
             cls._instance = super(Library, cls).__new__(cls)
         return cls._instance
 
-    def __init__(self, packages: List[str] = ['packs.sample', 'packs.risk']):
+    def __init__(self, packages: List[str] = ['packs.sample', 'packs.system', 'packs.risk']):
         if not Library._initialized:
             self.blocks: Dict[str, BlockTemplate] = {}
             self.predefined_dags: Dict[str, DAG] = {}
             self.packages = packages
+            self._embedding_store = EmbeddingStore()
             self._load_blocks()
             self._load_predefined_dags()
             Library._initialized = True
@@ -120,6 +127,7 @@ class Library:
         self.predefined_dags = {}
         self._load_blocks()
         self._load_predefined_dags()
+        self._embedding_store.build_from_library(self)
     
     def get_block_by_id(self, block_id: str):
         """Returns block instance by blockId, or None if not found."""
@@ -157,3 +165,89 @@ class Library:
             if block_module.startswith(expected_prefix):
                 pack_blocks.append(block)
         return pack_blocks
+
+    # --- Embedding search, block config, and input/output schemas (Python API) ---
+
+    def search_blocks(self, query: str, n_results: int = 10) -> List[BlockSearchResult]:
+        """
+        Semantic search over blocks via the embedding store.
+        """
+        results = self._embedding_store.search(query=query, kind="block", n_results=n_results)
+        # Type narrowing: when kind="block", results are BlockSearchResult
+        return [r for r in results if isinstance(r, BlockSearchResult)]
+
+    def search_dags(
+        self,
+        query: str,
+        n_results: int = 10,
+    ) -> List[DAGSearchResult]:
+        """
+        Semantic search over predefined DAGs via the embedding store.
+        """
+        results = self._embedding_store.search(query=query, kind="dag", n_results=n_results)
+        # Type narrowing: when kind="dag", results are DAGSearchResult
+        return [r for r in results if isinstance(r, DAGSearchResult)]
+    
+    def get_embedding_store(self) -> EmbeddingStore:
+        """
+        Get the embedding store instance.
+        """
+        return self._embedding_store
+
+    def get_block_input_schema(self, block_id: str) -> Optional[dict]:
+        """
+        Return the JSON schema for the block's inputs (get_block_inputs model).
+
+        Returns None if the block is not found.
+        """
+        block = self.get_block_by_id(block_id)
+        if block is None:
+            return None
+        inp = block.get_block_inputs()
+        return inp.model_json_schema() if issubclass(inp, BaseModel) else None
+
+    def get_block_output_schema(self, block_id: str) -> Optional[dict]:
+        """
+        Return the JSON schema for the block's outputs (get_block_outputs model).
+
+        Returns None if the block is not found.
+        """
+        block = self.get_block_by_id(block_id)
+        if block is None:
+            return None
+        out = block.get_block_outputs()
+        return out.model_json_schema() if issubclass(out, BaseModel) else None
+
+    def get_block_dataframe_schemas(self, block_id: str) -> Optional[dict]:
+        """
+        Return DataFrame schemas for the block's inputs and outputs.
+
+        Returns None if the block is not found. Otherwise returns:
+        {"inputs": {"field_name": {"name", "description", "columns": [...]}}, "outputs": {...}}
+        with each schema serializable to dict (Pydantic model_dump).
+        """
+        from runtime.dataframe_schema import DataFrameSchema
+
+        block = self.get_block_by_id(block_id)
+        if block is None:
+            return None
+        input_schemas = block.get_block_input_dataframe_schemas()
+        output_schemas = block.get_block_output_dataframe_schemas()
+
+        def serialize_schemas(schemas: dict) -> dict:
+            result = {}
+            for field_name, schema in schemas.items():
+                if schema is None:
+                    continue
+                if hasattr(schema, "model_dump"):
+                    result[field_name] = schema.model_dump()
+                elif isinstance(schema, dict):
+                    result[field_name] = schema
+                else:
+                    result[field_name] = DataFrameSchema.model_validate(schema).model_dump()
+            return result
+
+        return {
+            "inputs": serialize_schemas(input_schemas),
+            "outputs": serialize_schemas(output_schemas),
+        }

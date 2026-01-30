@@ -1,19 +1,19 @@
 from template.block_template import BlockTemplate
 from typing import Type, List, Dict, Any
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import numpy as np
 import pandas as pd
 from datetime import datetime, timedelta
 
 class PriceAdjustmentInputs(BaseModel):
-    raw_prices: List[Dict[str, Any]]
-    corporate_actions: List[Dict[str, Any]] = []
+    raw_prices: List[Dict[str, Any]] = Field(description="Raw price time series")
+    corporate_actions: List[Dict[str, Any]] = Field(default_factory=list, description="Corporate actions (splits, dividends)")
 
 class PriceAdjustmentOutputs(BaseModel):
-    adjusted_prices: List[Dict[str, Any]]
-    tr_factors: List[Dict[str, Any]]
-    continuity_check_passed: bool
-    continuity_errors: List[Dict[str, Any]]
+    adjusted_prices: List[Dict[str, Any]] = Field(description="Corporate-action-adjusted prices")
+    tr_factors: List[Dict[str, Any]] = Field(description="Total return factors")
+    continuity_check_passed: bool = Field(description="Whether continuity checks passed")
+    continuity_errors: List[Dict[str, Any]] = Field(description="Continuity check errors if any")
 
 class PriceAdjustmentConfig(BaseModel):
     enable_split_adjustment: bool = True

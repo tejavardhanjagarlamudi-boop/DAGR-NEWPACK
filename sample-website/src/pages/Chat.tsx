@@ -11,6 +11,11 @@ interface Message {
   timestamp: Date
 }
 
+interface PendingChunk {
+  sequence: number
+  content: string
+}
+
 export default function Chat() {
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
@@ -19,6 +24,15 @@ export default function Chat() {
   const [isLoading, setIsLoading] = useState(false)
   const wsRef = useRef<WebSocket | null>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
+  const messageIdCounterRef = useRef<number>(0)
+  const pendingChunksRef = useRef<Map<string, Map<number, PendingChunk>>>(new Map())
+  const expectedSequenceRef = useRef<Map<string, number>>(new Map())
+  
+  // Generate unique message ID
+  const generateMessageId = (): string => {
+    messageIdCounterRef.current += 1
+    return `${Date.now()}-${messageIdCounterRef.current}-${Math.random().toString(36).substr(2, 9)}`
+  }
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -52,18 +66,36 @@ export default function Chat() {
           const data = JSON.parse(event.data)
           
           if (data.type === 'message') {
-            addAssistantMessage(data.content)
+            // Only add message if content is not empty
+            if (data.content && data.content.trim()) {
+              addAssistantMessage(data.content)
+            }
+            setIsLoading(false)
+          } else if (data.type === 'complete') {
+            // Stream completed, stop loading and clean up pending chunks
+            setMessages((prev) => {
+              const lastMessage = prev[prev.length - 1]
+              if (lastMessage && lastMessage.role === 'assistant') {
+                pendingChunksRef.current.delete(lastMessage.id)
+                expectedSequenceRef.current.delete(lastMessage.id)
+              }
+              return prev
+            })
+            setIsLoading(false)
           } else if (data.type === 'error') {
             addAssistantMessage(`Error: ${data.message}`)
+            setIsLoading(false)
           } else if (data.type === 'chunk') {
-            // Handle streaming chunks
-            updateLastAssistantMessage(data.content)
+            // Handle streaming chunks with sequence numbers
+            const sequence = data.sequence ?? 0
+            const content = data.content || ''
+            updateLastAssistantMessage(sequence, content)
           }
         } catch (err) {
           // If it's not JSON, treat as plain text
           addAssistantMessage(event.data)
+          setIsLoading(false)
         }
-        setIsLoading(false)
       }
 
       ws.onerror = (error) => {
@@ -96,7 +128,7 @@ export default function Chat() {
 
   const addSystemMessage = (content: string) => {
     const message: Message = {
-      id: Date.now().toString(),
+      id: generateMessageId(),
       role: 'assistant',
       content,
       timestamp: new Date(),
@@ -106,7 +138,7 @@ export default function Chat() {
 
   const addUserMessage = (content: string) => {
     const message: Message = {
-      id: Date.now().toString(),
+      id: generateMessageId(),
       role: 'user',
       content,
       timestamp: new Date(),
@@ -116,7 +148,7 @@ export default function Chat() {
 
   const addAssistantMessage = (content: string) => {
     const message: Message = {
-      id: Date.now().toString(),
+      id: generateMessageId(),
       role: 'assistant',
       content,
       timestamp: new Date(),
@@ -124,15 +156,61 @@ export default function Chat() {
     setMessages((prev) => [...prev, message])
   }
 
-  const updateLastAssistantMessage = (content: string) => {
+  const updateLastAssistantMessage = (sequence: number, content: string) => {
     setMessages((prev) => {
       const newMessages = [...prev]
+      let messageId: string
+      let messageIndex: number
+      
+      // Find or create the assistant message
       const lastMessage = newMessages[newMessages.length - 1]
       if (lastMessage && lastMessage.role === 'assistant') {
-        lastMessage.content += content
+        messageId = lastMessage.id
+        messageIndex = newMessages.length - 1
       } else {
-        addAssistantMessage(content)
+        // Create new assistant message
+        messageId = generateMessageId()
+        const newMessage: Message = {
+          id: messageId,
+          role: 'assistant',
+          content: '',
+          timestamp: new Date(),
+        }
+        newMessages.push(newMessage)
+        messageIndex = newMessages.length - 1
       }
+      
+      // Get or create pending chunks map for this message
+      if (!pendingChunksRef.current.has(messageId)) {
+        pendingChunksRef.current.set(messageId, new Map())
+        expectedSequenceRef.current.set(messageId, 0)
+      }
+      
+      const chunksMap = pendingChunksRef.current.get(messageId)!
+      
+      // Store the chunk
+      chunksMap.set(sequence, { sequence, content })
+      
+      // Reconstruct message content from chunks in order
+      let reconstructedContent = ''
+      let currentSeq = 0
+      
+      // Build content from chunks in sequence order
+      while (chunksMap.has(currentSeq)) {
+        const chunk = chunksMap.get(currentSeq)!
+        reconstructedContent += chunk.content
+        currentSeq += 1
+      }
+      
+      // Update the message content
+      const message = newMessages[messageIndex]
+      if (message.content !== reconstructedContent) {
+        message.content = reconstructedContent
+        expectedSequenceRef.current.set(messageId, currentSeq)
+        // Return new array to trigger re-render
+        return [...newMessages]
+      }
+      
       return newMessages
     })
   }

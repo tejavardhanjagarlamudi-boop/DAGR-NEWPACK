@@ -1,19 +1,19 @@
 from template.block_template import BlockTemplate
 from typing import Type, List, Dict, Any
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import numpy as np
 
 class DurationConvexityInputs(BaseModel):
-    security_master: Dict[str, Dict[str, float]]  # {security_id: {duration: float, convexity: float}}
-    positions: List[Dict[str, Any]]
-    yield_curves: Dict[str, Any] = {}
+    security_master: Dict[str, Dict[str, float]] = Field(description="Per-security duration and convexity")
+    positions: List[Dict[str, Any]] = Field(description="Portfolio positions")
+    yield_curves: Dict[str, Any] = Field(default_factory=dict, description="Yield curve data")
 
 class DurationConvexityOutputs(BaseModel):
-    portfolio_duration: float
-    portfolio_convexity: float
-    dv01: float
-    portfolio_value: float
-    security_details: List[Dict[str, Any]]
+    portfolio_duration: float = Field(description="Portfolio duration")
+    portfolio_convexity: float = Field(description="Portfolio convexity")
+    dv01: float = Field(description="Dollar value of a basis point")
+    portfolio_value: float = Field(description="Total portfolio value")
+    security_details: List[Dict[str, Any]] = Field(description="Per-security duration/convexity details")
 
 class DurationConvexityConfig(BaseModel):
     enable_duration: bool = True

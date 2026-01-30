@@ -1,21 +1,21 @@
 from template.block_template import BlockTemplate
 from typing import Type, List, Dict, Any
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import numpy as np
 import pandas as pd
 from datetime import datetime, timedelta
 
 class ReturnsCalculationInputs(BaseModel):
-    adjusted_prices: List[Dict[str, Any]]
-    positions: List[Dict[str, Any]]
-    transactions: List[Dict[str, Any]] = []
-    base_ccy: str
+    adjusted_prices: List[Dict[str, Any]] = Field(description="Time series of adjusted prices")
+    positions: List[Dict[str, Any]] = Field(description="Portfolio positions over time")
+    transactions: List[Dict[str, Any]] = Field(default_factory=list, description="External cash flows and transactions")
+    base_ccy: str = Field(description="Base currency for returns")
 
 class ReturnsCalculationOutputs(BaseModel):
-    daily_returns: List[Dict[str, Any]]
-    period_returns: Dict[str, float]
-    twrr_returns: List[Dict[str, Any]]
-    portfolio_returns: List[Dict[str, Any]]
+    daily_returns: List[Dict[str, Any]] = Field(description="Asset-level daily returns (HPR)")
+    period_returns: Dict[str, float] = Field(description="MTD, YTD, ITD period returns")
+    twrr_returns: List[Dict[str, Any]] = Field(description="Time-weighted return series")
+    portfolio_returns: List[Dict[str, Any]] = Field(description="Portfolio-weighted return series")
 
 class ReturnsCalculationConfig(BaseModel):
     enable_hpr: bool = True

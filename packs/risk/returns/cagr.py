@@ -1,19 +1,19 @@
 from template.block_template import BlockTemplate
 from typing import Type, List
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import numpy as np
 import pandas as pd
 
 class CAGRInputs(BaseModel):
-    returns_series: List[float] = []
-    start_value: float = 0.0
-    end_value: float = 0.0
-    values: List[float] = []
-    dates: List[str] = []
-    period: float = 1.0  # Number of years
+    returns_series: List[float] = Field(default_factory=list, description="Return series for period")
+    start_value: float = Field(default=0.0, description="Starting value (for value-endpoint CAGR)")
+    end_value: float = Field(default=0.0, description="Ending value (for value-endpoint CAGR)")
+    values: List[float] = Field(default_factory=list, description="Value series over time")
+    dates: List[str] = Field(default_factory=list, description="Dates for value series")
+    period: float = Field(default=1.0, description="Number of years for annualization")
 
 class CAGROutputs(BaseModel):
-    cagr_value: float
+    cagr_value: float = Field(description="Compound annual growth rate")
 
 class CAGRConfig(BaseModel):
     trading_days_per_year: int = 252

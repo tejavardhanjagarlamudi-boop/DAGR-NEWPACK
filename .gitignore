@@ -215,5 +215,8 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
+# ChromaDB embedding store (local persistence)
+.chroma/
+
 # Mac Crap
 .DS_Store

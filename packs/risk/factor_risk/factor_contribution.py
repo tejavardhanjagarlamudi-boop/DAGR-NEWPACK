@@ -1,21 +1,21 @@
 from template.block_template import BlockTemplate
 from typing import Type, Dict, List, Any
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import numpy as np
 
 class FactorContributionInputs(BaseModel):
-    factor_exposures: Dict[str, float]
-    factor_returns: Dict[str, float]
-    portfolio_return: float
-    factor_covariance_matrix: Dict[str, Any] = {}
-    active_exposures: Dict[str, float] = {}
-    tracking_error: float = 0.0
+    factor_exposures: Dict[str, float] = Field(description="Portfolio factor exposures")
+    factor_returns: Dict[str, float] = Field(description="Factor return series")
+    portfolio_return: float = Field(description="Actual portfolio return")
+    factor_covariance_matrix: Dict[str, Any] = Field(default_factory=dict, description="Factor covariance matrix")
+    active_exposures: Dict[str, float] = Field(default_factory=dict, description="Active factor exposures")
+    tracking_error: float = Field(default=0.0, description="Portfolio tracking error")
 
 class FactorContributionOutputs(BaseModel):
-    factor_contributions: Dict[str, Dict[str, float]]
-    total_factor_return: float
-    portfolio_return: float
-    factor_explained_return: float
+    factor_contributions: Dict[str, Dict[str, float]] = Field(description="Per-factor return and risk contribution")
+    total_factor_return: float = Field(description="Total return from factors")
+    portfolio_return: float = Field(description="Portfolio return")
+    factor_explained_return: float = Field(description="Return explained by factors")
 
 class FactorContributionConfig(BaseModel):
     enable_return_contribution: bool = True

@@ -1,18 +1,18 @@
 from template.block_template import BlockTemplate
 from typing import Type, List, Dict, Any
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import numpy as np
 
 class ConcentrationAnalysisInputs(BaseModel):
-    positions: List[Dict[str, Any]]
-    weights: List[float] = []
+    positions: List[Dict[str, Any]] = Field(description="Portfolio positions")
+    weights: List[float] = Field(default_factory=list, description="Optional weights (else derived from positions)")
 
 class ConcentrationAnalysisOutputs(BaseModel):
-    hhi: float
-    effective_holdings: float
-    top_n_concentration: float
-    top_holdings: List[Dict[str, Any]]
-    total_holdings: int
+    hhi: float = Field(description="Herfindahl-Hirschman Index")
+    effective_holdings: float = Field(description="Effective number of holdings")
+    top_n_concentration: float = Field(description="Concentration in top N holdings")
+    top_holdings: List[Dict[str, Any]] = Field(description="Top N holdings list")
+    total_holdings: int = Field(description="Total number of holdings")
 
 class ConcentrationAnalysisConfig(BaseModel):
     enable_hhi: bool = True

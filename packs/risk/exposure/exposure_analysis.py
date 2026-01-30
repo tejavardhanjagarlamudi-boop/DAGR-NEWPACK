@@ -1,22 +1,22 @@
 from template.block_template import BlockTemplate
 from typing import Type, List, Dict, Any
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from collections import defaultdict
 import pandas as pd
 
 class ExposureAnalysisInputs(BaseModel):
-    positions: List[Dict[str, Any]]
-    security_master: Dict[str, Dict[str, str]]  # {asset_id: {sector: str, region: str}}
+    positions: List[Dict[str, Any]] = Field(description="Portfolio positions")
+    security_master: Dict[str, Dict[str, str]] = Field(description="Asset sector and region mapping")
 
 class ExposureAnalysisOutputs(BaseModel):
-    asset_exposures: Dict[str, Dict[str, float]]
-    sector_exposures: Dict[str, Dict[str, Any]]
-    region_exposures: Dict[str, Dict[str, Any]]
-    net_exposure: float
-    gross_exposure: float
-    long_exposure: float
-    short_exposure: float
-    total_value: float
+    asset_exposures: Dict[str, Dict[str, float]] = Field(description="Exposure by asset")
+    sector_exposures: Dict[str, Dict[str, Any]] = Field(description="Exposure by sector")
+    region_exposures: Dict[str, Dict[str, Any]] = Field(description="Exposure by region")
+    net_exposure: float = Field(description="Net long minus short exposure")
+    gross_exposure: float = Field(description="Total gross exposure")
+    long_exposure: float = Field(description="Total long exposure")
+    short_exposure: float = Field(description="Total short exposure")
+    total_value: float = Field(description="Total portfolio value")
 
 class ExposureAnalysisConfig(BaseModel):
     enable_asset_exposure: bool = True

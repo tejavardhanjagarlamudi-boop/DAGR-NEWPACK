@@ -1,17 +1,17 @@
 from template.block_template import BlockTemplate
 from typing import Type, List
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import numpy as np
 
 class ExpectedShortfallInputs(BaseModel):
-    historical_returns: List[float]
-    var_threshold: float
+    historical_returns: List[float] = Field(description="Historical return series")
+    var_threshold: float = Field(description="VaR threshold (confidence level, e.g. 0.95)")
 
 class ExpectedShortfallOutputs(BaseModel):
-    es_value: float
-    cvar_value: float
-    confidence_level: float
-    tail_return_count: int
+    es_value: float = Field(description="Expected shortfall (conditional VaR)")
+    cvar_value: float = Field(description="Conditional value at risk (same as ES)")
+    confidence_level: float = Field(description="Confidence level used")
+    tail_return_count: int = Field(description="Number of returns in tail")
 
 class ExpectedShortfallConfig(BaseModel):
     confidence_level: float = 0.95

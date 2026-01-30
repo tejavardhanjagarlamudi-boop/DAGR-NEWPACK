@@ -1,17 +1,17 @@
 from template.block_template import BlockTemplate
 from typing import Type, List
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import numpy as np
 import pandas as pd
 
 class VolatilityInputs(BaseModel):
-    returns_series: List[float]
+    returns_series: List[float] = Field(description="Return series (e.g. daily returns)")
 
 class VolatilityOutputs(BaseModel):
-    realized_volatility: float
-    realized_volatility_annual: float
-    rolling_volatility: List[float]
-    windowed_stats: dict
+    realized_volatility: float = Field(description="Realized volatility (sample std dev)")
+    realized_volatility_annual: float = Field(description="Annualized realized volatility")
+    rolling_volatility: List[float] = Field(description="Rolling volatility series")
+    windowed_stats: dict = Field(description="Per-window volatility statistics")
 
 class VolatilityConfig(BaseModel):
     enable_realized_volatility: bool = True

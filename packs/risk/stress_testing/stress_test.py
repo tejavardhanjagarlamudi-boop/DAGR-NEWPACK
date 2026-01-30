@@ -1,16 +1,16 @@
 from template.block_template import BlockTemplate
 from typing import Type, List, Dict, Any
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import numpy as np
 import pandas as pd
 
 class StressTestInputs(BaseModel):
-    positions: List[Dict[str, Any]]
-    scenario_data: Dict[str, Any]  # {scenario_name: {asset_id: return} or portfolio_return}
+    positions: List[Dict[str, Any]] = Field(description="Current portfolio positions")
+    scenario_data: Dict[str, Any] = Field(description="Stress scenario returns by asset or portfolio")
 
 class StressTestOutputs(BaseModel):
-    current_value: float
-    stress_results: Dict[str, Dict[str, float]]
+    current_value: float = Field(description="Current portfolio value")
+    stress_results: Dict[str, Dict[str, float]] = Field(description="Loss/value under each scenario")
 
 class StressTestConfig(BaseModel):
     enable_multi_asset_stress: bool = True

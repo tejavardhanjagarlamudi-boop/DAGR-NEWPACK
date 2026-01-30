@@ -1,20 +1,20 @@
 from template.block_template import BlockTemplate
 from typing import Type, List
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import numpy as np
 import pandas as pd
 
 class DrawdownInputs(BaseModel):
-    returns_series: List[float] = []
-    cumulative_returns: List[float] = []
-    initial_value: float = 1.0
+    returns_series: List[float] = Field(default_factory=list, description="Return series")
+    cumulative_returns: List[float] = Field(default_factory=list, description="Cumulative return series (optional)")
+    initial_value: float = Field(default=1.0, description="Starting value for cumulative series")
 
 class DrawdownOutputs(BaseModel):
-    max_drawdown: float
-    drawdown_series: List[float]
-    drawdown_duration: int
-    peak_value: float
-    trough_value: float
+    max_drawdown: float = Field(description="Maximum drawdown (peak to trough)")
+    drawdown_series: List[float] = Field(description="Drawdown at each point in time")
+    drawdown_duration: int = Field(description="Duration from peak to recovery (periods)")
+    peak_value: float = Field(description="Peak cumulative value before max drawdown")
+    trough_value: float = Field(description="Trough value at max drawdown")
 
 class DrawdownConfig(BaseModel):
     enable_max_drawdown: bool = True

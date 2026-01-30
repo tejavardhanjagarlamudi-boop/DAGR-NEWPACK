@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field, asdict
+from enum import Enum as EnumType
 from typing import List, Dict, Any, Optional, Type
 from networkx import topological_sort
 from networkx import DiGraph
@@ -9,7 +10,7 @@ from runtime.dag.exceptions import InvalidStateTransitionError
 from pydantic import BaseModel
 
 @dataclass
-class Node:
+class DAGNode:
     id: str
     name: str
     description: str
@@ -82,7 +83,7 @@ class Node:
                 raise ValueError(f"Block with id '{self.blockId}' not found in library")
             
             self.block_instance = block
-            
+
             # Prepare inputs for execution (validation will happen in _extract_inputs)
             if self.inputs is None:
                 self.inputs = {}
@@ -121,6 +122,52 @@ class Node:
             self.execution_error = str(e)
             raise
 
+
+class TransitionDAGNode(DAGNode):
+    """
+    DAG node representing a transition between two blocks (output → input).
+    Holds source/target node ids and data_transformation_config; applies
+    config to the transition block in execute().
+    """
+
+    def __init__(
+        self,
+        id: str,
+        source_node_id: str,
+        target_node_id: str,
+        data_transformation_config: str,
+    ):
+        self.source_node_id = source_node_id
+        self.target_node_id = target_node_id
+        self.data_transformation_config = data_transformation_config
+        name = f"Transition: {source_node_id} → {target_node_id}"
+        description = f"Map output of '{source_node_id}' to input of '{target_node_id}'"
+        super().__init__(
+            id=id,
+            name=name,
+            description=description,
+            blockId="transition",
+        )
+
+    def execute(self) -> Optional[BaseModel]:
+        """Set transition block config from this node's data_transformation_config, then run block."""
+        try:
+            from runtime.library import Library
+        except ImportError:
+            import sys
+            import os
+            runtime_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+            if runtime_dir not in sys.path:
+                sys.path.insert(0, runtime_dir)
+            from runtime.library import Library
+        library = Library()
+        block = library.get_block_by_id(self.blockId)
+        if block is not None:
+            config_cls = block.get_block_config()
+            block.set_config(config_cls(data_transformation_config=self.data_transformation_config))
+        return super().execute()
+
+
 @dataclass
 class Edge:
     source: str
@@ -128,7 +175,7 @@ class Edge:
 
 @dataclass
 class DAG:
-    nodes: Dict[str, Node] = field(default_factory=dict)
+    nodes: Dict[str, DAGNode] = field(default_factory=dict)
     edges: List[Edge] = field(default_factory=list)
     dag_status: Optional[ExecutionStatus] = None
     validation_errors: List[str] = field(default_factory=list)
@@ -191,7 +238,7 @@ class DAG:
         for node in self.nodes.values():
             node.execute()
 
-    def add_node(self, node: Node):
+    def add_node(self, node: DAGNode):
         self.nodes[node.id] = node
 
     def add_edge(self, edge: Edge):
@@ -227,7 +274,7 @@ class DAG:
             results[node.id] = node_result
         return results
 
-    def get_execution_order(self) -> List[Node]:
+    def get_execution_order(self) -> List[DAGNode]:
         graph = self.create_graph()
         node_ids = list(topological_sort(graph))
         return [self.nodes[node_id] for node_id in node_ids]
@@ -236,23 +283,23 @@ class DAG:
     def serialize(self) -> str:
         """Serialize DAG to JSON string."""
         def serialize_obj(obj):
-            """Recursively serialize objects, handling dataclasses and Pydantic models."""
+            """Recursively serialize objects, handling dataclasses, Pydantic models, and enums."""
             if isinstance(obj, BaseModel):
                 return obj.model_dump()
-            elif hasattr(obj, '__dict__'):
+            if isinstance(obj, EnumType):
+                return obj.value
+            if hasattr(obj, '__dict__'):
                 # Handle dataclasses and regular objects
                 if hasattr(obj, '__dataclass_fields__'):
-                    return asdict(obj)
-                else:
-                    return {k: serialize_obj(v) for k, v in obj.__dict__.items()}
-            elif isinstance(obj, dict):
+                    return {k: serialize_obj(v) for k, v in asdict(obj).items()}
+                return {k: serialize_obj(v) for k, v in obj.__dict__.items()}
+            if isinstance(obj, dict):
                 return {k: serialize_obj(v) for k, v in obj.items()}
-            elif isinstance(obj, list):
+            if isinstance(obj, list):
                 return [serialize_obj(item) for item in obj]
-            elif isinstance(obj, (str, int, float, bool, type(None))):
+            if isinstance(obj, (str, int, float, bool, type(None))):
                 return obj
-            else:
-                return str(obj)
+            return str(obj)
         
         dag_dict = {
             "nodes": {node_id: serialize_obj(node) for node_id, node in self.nodes.items()},

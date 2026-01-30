@@ -1,16 +1,16 @@
 from template.block_template import BlockTemplate
 from typing import Type, List, Dict, Any
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import numpy as np
 
 class FactorExposureInputs(BaseModel):
-    factor_loadings: Dict[str, Any]  # {symbol: {factor_name: loading} or {symbol: [loading1, loading2, ...]}
-    positions: List[Dict[str, Any]]
+    factor_loadings: Dict[str, Any] = Field(description="Per-symbol factor loadings or betas")
+    positions: List[Dict[str, Any]] = Field(description="Portfolio positions")
 
 class FactorExposureOutputs(BaseModel):
-    factor_exposure_matrix: Dict[str, float]
-    portfolio_weights: List[float]
-    exposure_contributions: Dict[str, List[Dict[str, Any]]]
+    factor_exposure_matrix: Dict[str, float] = Field(description="Portfolio factor exposures")
+    portfolio_weights: List[float] = Field(description="Asset weights in portfolio")
+    exposure_contributions: Dict[str, List[Dict[str, Any]]] = Field(description="Per-factor exposure breakdown")
 
 class FactorExposureConfig(BaseModel):
     normalize_weights: bool = True

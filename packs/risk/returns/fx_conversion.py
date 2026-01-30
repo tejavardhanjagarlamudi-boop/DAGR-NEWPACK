@@ -1,18 +1,18 @@
 from template.block_template import BlockTemplate
 from typing import Type, List, Dict, Any, Optional
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import pandas as pd
 from datetime import datetime, timedelta
 
 class FXConversionInputs(BaseModel):
-    positions: List[Dict[str, Any]]
-    fx_rates: List[Dict[str, Any]]
-    base_ccy: str
+    positions: List[Dict[str, Any]] = Field(description="Multi-currency positions")
+    fx_rates: List[Dict[str, Any]] = Field(description="FX rates (quote per base)")
+    base_ccy: str = Field(description="Target base currency")
 
 class FXConversionOutputs(BaseModel):
-    base_currency_positions: List[Dict[str, Any]]
-    base_currency_valuations: Dict[str, Any]
-    conversion_errors: List[Dict[str, Any]]
+    base_currency_positions: List[Dict[str, Any]] = Field(description="Positions in base currency")
+    base_currency_valuations: Dict[str, Any] = Field(description="Valuations in base currency")
+    conversion_errors: List[Dict[str, Any]] = Field(description="Conversion errors if any")
 
 class FXConversionConfig(BaseModel):
     enable_triangulation: bool = True
