@@ -11,7 +11,7 @@ from typing import Dict, Any
 class DAGTestClient:
     """A simple test client for the DAG execution API."""
     
-    def __init__(self, base_url: str = "http://localhost:8000"):
+    def __init__(self, base_url: str = "http://localhost:8090"):
         """
         Initialize the test client.
         
@@ -343,8 +343,8 @@ if __name__ == "__main__":
         
     except httpx.ConnectError:
         print("Error: Could not connect to the server.")
-        print("Make sure the server is running on http://localhost:8000")
-        print("Start it with: uvicorn runtime.server:app --reload")
+        print("Make sure the server is running on http://localhost:8090")
+        print("Start it with: uvicorn runtime.server:app --port 8090 --reload")
         sys.exit(1)
     except Exception as e:
         print(f"Error: {e}")

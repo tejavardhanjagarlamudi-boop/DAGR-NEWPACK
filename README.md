@@ -44,10 +44,10 @@ The DAGR Packs Mono Repo contains all the necessary DAGR analytics packages code
 ### Start the FastAPI server:
 
 ```bash
-poetry run uvicorn runtime.server:app --reload
+poetry run uvicorn runtime.server:app --port 8090 --reload
 ```
 
-The server will start on `http://localhost:8000` by default.
+The server will start on `http://localhost:8090` by default.
 
 ### Alternative: Run with custom host/port:
 
@@ -58,8 +58,8 @@ poetry run uvicorn runtime.server:app --host 0.0.0.0 --port 8080 --reload
 ### API Documentation
 
 Once the server is running, you can access:
-- **Interactive API docs (Swagger UI)**: http://localhost:8000/docs
-- **Alternative API docs (ReDoc)**: http://localhost:8000/redoc
+- **Interactive API docs (Swagger UI)**: http://localhost:8090/docs
+- **Alternative API docs (ReDoc)**: http://localhost:8090/redoc
 
 ## Running Tests
 
@@ -88,7 +88,7 @@ poetry run pytest tests/test_dag_execution.py::test_single_node_execution
 ### Health Check
 
 ```bash
-curl http://localhost:8000/health
+curl http://localhost:8090/health
 ```
 
 Response:
@@ -101,7 +101,7 @@ Response:
 **Example: Single Node DAG**
 
 ```bash
-curl -X POST http://localhost:8000/execute \
+curl -X POST http://localhost:8090/execute \
   -H "Content-Type: application/json" \
   -d '{
     "nodes": [
@@ -120,7 +120,7 @@ curl -X POST http://localhost:8000/execute \
 **Example: Linear DAG (node1 -> node2 -> node3)**
 
 ```bash
-curl -X POST http://localhost:8000/execute \
+curl -X POST http://localhost:8090/execute \
   -H "Content-Type: application/json" \
   -d '{
     "nodes": [
@@ -199,7 +199,7 @@ The Library builds a ChromaDB embedding index of all blocks and predefined DAGs 
 | `n`        | Max results (default 10, cap 100) |
 
 ```bash
-curl "http://localhost:8000/search?q=ingest+prices+and+positions&kind=block&n=5"
+curl "http://localhost:8090/search?q=ingest+prices+and+positions&kind=block&n=5"
 ```
 
 Responses are `BlockSearchResult` (block_id, name, description, pack, input_fields, output_fields, score) or `DAGSearchResult` (dag_id, node_count, edge_count, block_ids, score).

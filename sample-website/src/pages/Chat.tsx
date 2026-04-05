@@ -50,7 +50,7 @@ export default function Chat() {
     setIsConnecting(true)
     // TODO: Update this URL when the WebSocket API is ready
     // For now, using a placeholder that will fail gracefully
-    const wsUrl = import.meta.env.VITE_WS_URL || 'ws://localhost:8000/ws/chat'
+    const wsUrl = import.meta.env.VITE_WS_URL || 'ws://localhost:8090/ws/chat'
     
     try {
       const ws = new WebSocket(wsUrl)
