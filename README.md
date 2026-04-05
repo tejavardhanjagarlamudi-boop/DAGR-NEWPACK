@@ -44,10 +44,18 @@ The DAGR Packs Mono Repo contains all the necessary DAGR analytics packages code
 ### Start the FastAPI server:
 
 ```bash
+poetry run dagr-serve
+```
+
+This binds to **8090** by default (same as the sample website’s API URL fallbacks). Override the port with the `PORT` environment variable if needed.
+
+You can also run uvicorn yourself; you must pass the port because uvicorn’s default is still 8000:
+
+```bash
 poetry run uvicorn runtime.server:app --port 8090 --reload
 ```
 
-The server will start on `http://localhost:8090` by default.
+The server will be at `http://localhost:8090` when using `dagr-serve` or the command above.
 
 ### Alternative: Run with custom host/port:
 

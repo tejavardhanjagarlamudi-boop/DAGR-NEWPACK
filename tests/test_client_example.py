@@ -344,7 +344,7 @@ if __name__ == "__main__":
     except httpx.ConnectError:
         print("Error: Could not connect to the server.")
         print("Make sure the server is running on http://localhost:8090")
-        print("Start it with: uvicorn runtime.server:app --port 8090 --reload")
+        print("Start it with: poetry run dagr-serve")
         sys.exit(1)
     except Exception as e:
         print(f"Error: {e}")

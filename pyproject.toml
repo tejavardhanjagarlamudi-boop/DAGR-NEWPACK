@@ -51,6 +51,7 @@ packages = [
 
 [tool.poetry.scripts]
 generate-embeddings = "scripts.generate_embeddings:main"
+dagr-serve = "runtime.server:main"
 
 [build-system]
 requires = ["poetry-core>=2.0.0,<3.0.0"]

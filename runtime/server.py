@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -490,3 +491,23 @@ async def websocket_chat(websocket: WebSocket):
             }))
         except:
             pass
+
+
+DEFAULT_PORT = 8090
+
+
+def main() -> None:
+    """Run the API with reload; default port matches sample-website VITE_* fallbacks."""
+    import uvicorn
+
+    port = int(os.environ.get("PORT", str(DEFAULT_PORT)))
+    uvicorn.run(
+        "runtime.server:app",
+        host="127.0.0.1",
+        port=port,
+        reload=True,
+    )
+
+
+if __name__ == "__main__":
+    main()
