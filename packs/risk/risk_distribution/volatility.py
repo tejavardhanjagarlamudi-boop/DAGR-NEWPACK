@@ -148,16 +148,18 @@ class VolatilityBlock(BlockTemplate[VolatilityInputs, VolatilityOutputs, Volatil
         )
     
     def get_block_name(self) -> str:
-        return "VolatilityBlock"
+        return "Volatility"
     
     def get_block_description(self) -> str:
         return (
-            "Calculates realized and rolling volatility from returns series with annualization. "
-            "Realized volatility uses sample standard deviation: σ = √(Σ(R_i - R̄)² / (n-1)) where R̄ is mean return. "
-            "Rolling volatility calculates time-varying volatility over a specified window (default 252 days). "
-            "Annualizes volatility using square root of time rule: σ_annual = σ_daily × √252 for trading days "
-            "or √365.25 for calendar days. Supports both trading day and calendar day calendars. "
-            "Provides volatility time-series for trend analysis and windowed statistics including mean, std, min, max. "
+            "Calculates \\textbf{realized} and \\textbf{rolling} volatility from a returns series with annualization. "
+            "Realized volatility uses the sample standard deviation: "
+            "$\\sigma = \\sqrt{ \\sum_i (R_i - \\bar{R})^2 / (n-1) }$ where $\\bar{R}$ is the mean return. "
+            "Rolling volatility computes time-varying volatility over a specified window (default $252$ days). "
+            "Annualizes volatility using the square-root-of-time rule: "
+            "$\\sigma_{\\mathrm{annual}} = \\sigma_{\\mathrm{daily}} \\times \\sqrt{252}$ for trading days "
+            "or $\\times \\sqrt{365.25}$ for calendar days. Supports both trading-day and calendar-day bases. "
+            "Provides volatility time series for trend analysis and windowed statistics including mean, std, min, max. "
             "Higher volatility indicates greater price dispersion and risk."
         )
     

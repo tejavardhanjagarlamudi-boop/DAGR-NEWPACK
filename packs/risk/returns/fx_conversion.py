@@ -228,16 +228,16 @@ class FXConversionBlock(BlockTemplate[FXConversionInputs, FXConversionOutputs, F
         )
     
     def get_block_name(self) -> str:
-        return "FXConversionBlock"
+        return "FX Conversion"
     
     def get_block_description(self) -> str:
         return (
-            "Converts multi-currency positions to base currency using FX rates with support for direct pairs, "
-            "inverse pairs, and triangulation via USD. Implements FX rate direction as quote_ccy per 1 base_ccy "
-            "(e.g., USD/CAD = 1.3500 means 1 USD = 1.35 CAD). Applies forward-fill policy for FX rates to next "
-            "business day within lookback window (equities never forward-filled). Calculates position valuations "
-            "as V_base(t) = V_local(t) × FX_rate(t). Handles missing FX rates through triangulation "
-            "(FX_A/B = FX_A/USD × FX_USD/B) or emits 412-DATA_GAP error if conversion cannot be performed."
+            "Converts multi-currency positions to \\textbf{base currency} using FX rates with support for \\textbf{direct} pairs, "
+            "\\textbf{inverse} pairs, and \\textbf{triangulation} via USD. FX quotes are interpreted as \\textbf{quote\\_ccy per 1 base\\_ccy} "
+            "(e.g.,\\ USD/CAD $= 1.3500$ means $1$ USD $= 1.35$ CAD). Applies forward-fill for FX to the next "
+            "business day within the lookback window (equities are never forward-filled). Position valuations: "
+            "$V_{\\mathrm{base}}(t) = V_{\\mathrm{local}}(t) \\times \\mathrm{FX\\_rate}(t)$. Missing rates use triangulation "
+            "$\\mathrm{FX}_{A/B} = \\mathrm{FX}_{A/\\mathrm{USD}} \\times \\mathrm{FX}_{\\mathrm{USD}/B}$ or emits \\texttt{412-DATA\\_GAP} if conversion is impossible."
         )
     
     def get_block_inputs(self) -> Type[FXConversionInputs]:

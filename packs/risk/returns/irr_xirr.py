@@ -197,16 +197,17 @@ class IRRXIRRBlock(BlockTemplate[IRRXIRRInputs, IRRXIRROutputs, IRRXIRRConfig]):
         )
     
     def get_block_name(self) -> str:
-        return "IRRXIRRBlock"
+        return "IRR / XIRR"
     
     def get_block_description(self) -> str:
         return (
-            "Calculates Internal Rate of Return (IRR) and Extended IRR (XIRR) for cash-flow based returns by solving "
-            "NPV = Σ(CF_i / (1 + r)^t_i) = 0. IRR assumes equal time periods between cash flows, while XIRR uses actual "
-            "day count for irregular intervals. Implements Newton-Raphson solver with bracketed fallback, maximum "
-            "100 iterations, and tolerance 1e-10. Requires at least one sign change in cash-flow series (pre-condition). "
-            "Returns null with reason if insufficient_flows (all same sign), multiple_roots (multiple solutions), or "
-            "no_convergence (solver fails). Validates solutions and ensures reasonable rate bounds."
+            "Calculates \\textbf{Internal Rate of Return (IRR)} and \\textbf{Extended IRR (XIRR)} for cash-flow-based returns by solving "
+            "$\\mathrm{NPV}(r) = \\sum_i \\frac{\\mathrm{CF}_i}{(1+r)^{t_i}} = 0$. "
+            "IRR assumes equal spacing between cash flows; \\textbf{XIRR} uses actual dates (day-count) for irregular intervals. "
+            "Implements a \\textbf{Newton--Raphson} solver with bracketed fallback, maximum "
+            "$100$ iterations, and tolerance $10^{-10}$. Requires at least one sign change in the cash-flow series (pre-condition). "
+            "Returns null with a reason if \\texttt{insufficient\\_flows} (all same sign), \\texttt{multiple\\_roots}, or "
+            "\\texttt{no\\_convergence} (solver fails). Validates solutions and enforces reasonable rate bounds."
         )
     
     def get_block_inputs(self) -> Type[IRRXIRRInputs]:

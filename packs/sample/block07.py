@@ -29,10 +29,15 @@ class Block07(BlockTemplate[Block07Inputs, Block07Outputs, Block07Config]):
         return Block07Outputs(result="Block07 executed")
     
     def get_block_name(self) -> str:
-        return "Block07"
+        return "Sample 7"
     
     def get_block_description(self) -> str:
-        return "Block07"
+        return (
+            "\\textbf{Sample demo block 7.} Part of the \\textbf{sample} pack for integration tests, UI smoke tests, and DAG walkthroughs. "
+            "Implements a minimal input/output contract so pipelines can be validated end-to-end without domain-specific risk math. "
+            "Use alongside other sample blocks to build medium-sized DAGs for performance or layout experiments. "
+            "Documentation-only normalization: $z_i = (x_i - \\mu) / \\sigma$. Pure \\LaTeX{} markup."
+        )
     
     def get_block_inputs(self) -> Type[Block07Inputs]:
         return Block07Inputs

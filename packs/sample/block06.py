@@ -29,10 +29,15 @@ class Block06(BlockTemplate[Block06Inputs, Block06Outputs, Block06Config]):
         return Block06Outputs(result="Block06 executed")
     
     def get_block_name(self) -> str:
-        return "Block06"
+        return "Sample 6"
     
     def get_block_description(self) -> str:
-        return "Block06"
+        return (
+            "\\textbf{Sample demo block 6.} Part of the \\textbf{sample} pack for integration tests, UI smoke tests, and DAG walkthroughs. "
+            "Implements a minimal input/output contract so pipelines can be validated end-to-end without domain-specific risk math. "
+            "Helps validate parallel execution semantics when multiple sample nodes share the same pack. "
+            "Notional allocation example: $\\sum_i w_i = 1$. Pure \\LaTeX{} markup."
+        )
     
     def get_block_inputs(self) -> Type[Block06Inputs]:
         return Block06Inputs

@@ -258,17 +258,18 @@ class ReturnsCalculationBlock(BlockTemplate[ReturnsCalculationInputs, ReturnsCal
         )
     
     def get_block_name(self) -> str:
-        return "ReturnsCalculationBlock"
+        return "Returns Calculation"
     
     def get_block_description(self) -> str:
         return (
-            "Calculates absolute returns using Holding Period Return (HPR) and Time-Weighted Return (TWRR) methods. "
-            "HPR formula: R(t) = (P(t) - P(t-1)) / P(t-1). TWRR eliminates impact of external cash flows by breaking "
-            "periods at each cash flow, calculating sub-period returns as R_sub = (V_end - V_start - ECF) / V_start, "
-            "and linking sub-periods multiplicatively: R_linked = ∏(1 + R_sub_i) - 1. Implements boundary rule where "
-            "ECFs within 30-minute cutoff window are classified to next sub-period to avoid double-counting. "
-            "Calculates portfolio-weighted returns as R_portfolio(t) = Σ(w_i(t) × R_i(t)) where weights are based on "
-            "position values. Provides daily returns, period returns (MTD/YTD/ITD), and TWRR series."
+            "Calculates absolute returns using \\textbf{Holding Period Return (HPR)} and \\textbf{Time-Weighted Return (TWRR)} methods. "
+            "HPR: $R(t) = \\frac{P(t) - P(t-1)}{P(t-1)}$. TWRR removes the impact of external cash flows by breaking "
+            "the timeline at each cash flow, computing sub-period returns as "
+            "$R_{\\mathrm{sub}} = \\frac{V_{\\mathrm{end}} - V_{\\mathrm{start}} - \\mathrm{ECF}}{V_{\\mathrm{start}}}$, "
+            "and linking sub-periods multiplicatively: $R_{\\mathrm{linked}} = \\prod_i (1 + R_{\\mathrm{sub},i}) - 1$. "
+            "Implements a boundary rule where \\textbf{ECFs} within a $30$-minute cutoff window are classified to the next sub-period to avoid double-counting. "
+            "Computes portfolio-weighted returns as $R_{\\mathrm{portfolio}}(t) = \\sum_i w_i(t) \\, R_i(t)$ where weights follow "
+            "position values. Provides daily returns, period returns (\\textbf{MTD} / \\textbf{YTD} / \\textbf{ITD}), and TWRR series."
         )
     
     def get_block_inputs(self) -> Type[ReturnsCalculationInputs]:

@@ -29,10 +29,15 @@ class Block09(BlockTemplate[Block09Inputs, Block09Outputs, Block09Config]):
         return Block09Outputs(result="Block09 executed")
     
     def get_block_name(self) -> str:
-        return "Block09"
+        return "Sample 9"
     
     def get_block_description(self) -> str:
-        return "Block09"
+        return (
+            "\\textbf{Sample demo block 9.} Part of the \\textbf{sample} pack for integration tests, UI smoke tests, and DAG walkthroughs. "
+            "Implements a minimal input/output contract so pipelines can be validated end-to-end without domain-specific risk math. "
+            "Pair with downstream sample blocks to test multi-hop data handoff and schema evolution stories. "
+            "Placeholder threshold: $\\tau \\in (0,1)$. Pure \\LaTeX{} markup."
+        )
     
     def get_block_inputs(self) -> Type[Block09Inputs]:
         return Block09Inputs

@@ -137,18 +137,19 @@ class DurationConvexityBlock(BlockTemplate[DurationConvexityInputs, DurationConv
         )
     
     def get_block_name(self) -> str:
-        return "DurationConvexityBlock"
+        return "Duration and Convexity"
     
     def get_block_description(self) -> str:
         return (
-            "Calculates portfolio duration, convexity, and DV01 from security master data. "
-            "Portfolio duration is weighted average: D_portfolio = Σ(w_i × D_i) where w_i is weight "
-            "and D_i is duration of security i. Portfolio convexity is weighted average: "
-            "C_portfolio = Σ(w_i × C_i). DV01 (Dollar Duration) measures dollar change for 1 bp yield "
-            "change: DV01 = D_portfolio × V_portfolio × 0.0001. Price sensitivity first-order: "
-            "ΔP ≈ -D × P × Δy. Price sensitivity second-order: ΔP ≈ -D × P × Δy + 0.5 × C × P × (Δy)². "
+            "Calculates portfolio \\textbf{duration}, \\textbf{convexity}, and \\textbf{DV01} from security master data. "
+            "Portfolio duration is a weighted average: $D_{\\mathrm{portfolio}} = \\sum_i w_i D_i$ where $w_i$ is weight "
+            "and $D_i$ is duration of security $i$. Portfolio convexity is a weighted average: "
+            "$C_{\\mathrm{portfolio}} = \\sum_i w_i C_i$. \\textbf{DV01} (dollar duration) measures dollar change for a $1$ bp yield "
+            "change: $\\mathrm{DV01} = D_{\\mathrm{portfolio}} \\, V_{\\mathrm{portfolio}} \\, 0.0001$. First-order price sensitivity: "
+            "$\\Delta P \\approx -D \\, P \\, \\Delta y$. Second-order (duration--convexity): "
+            "$\\Delta P \\approx -D \\, P \\, \\Delta y + \\tfrac{1}{2} C \\, P \\, (\\Delta y)^2$. "
             "Higher duration indicates greater interest rate sensitivity. Positive convexity is beneficial "
-            "(prices rise more than fall for equal yield changes). DV01 useful for hedging interest rate risk."
+            "(prices rise more than they fall for equal yield changes). DV01 is useful for hedging interest rate risk."
         )
     
     def get_block_inputs(self) -> Type[DurationConvexityInputs]:

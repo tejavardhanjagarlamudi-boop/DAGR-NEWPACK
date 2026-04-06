@@ -131,16 +131,18 @@ class FactorContributionBlock(BlockTemplate[FactorContributionInputs, FactorCont
         )
     
     def get_block_name(self) -> str:
-        return "FactorContributionBlock"
+        return "Factor Contribution"
     
     def get_block_description(self) -> str:
         return (
-            "Calculates factor contribution to portfolio return and risk. Computes factor return contribution "
-            "as R_factor_j = E_j × R_factor_j where E_j is exposure to factor j and R_factor_j is factor j return. "
-            "Calculates total factor return as sum of all factor contributions. Computes percentage contribution "
-            "as %_contribution_j = R_factor_j / R_portfolio × 100. Calculates factor risk contribution as "
-            "RC_j = (E_j × Σ_factor_j × E_active) / TE for risk decomposition. Provides marginal contribution "
-            "to risk MCR_j = ∂TE / ∂E_j for risk budgeting. Enables factor-based performance attribution, "
+            "Calculates \\textbf{factor contribution} to portfolio return and risk. Factor \\textbf{return} contribution is "
+            "$R_{\\mathrm{factor},j} = E_j \\, f_j$ where $E_j$ is portfolio exposure to factor $j$ and $f_j$ is that factor's return. "
+            "\\textbf{Total} factor-explained return is the sum of contributions $\\sum_j R_{\\mathrm{factor},j}$. \\textbf{Percentage} contribution: "
+            "$\\%\\,\\mathrm{contrib}_j = \\frac{R_{\\mathrm{factor},j}}{R_{\\mathrm{portfolio}}} \\times 100$. "
+            "Factor \\textbf{risk} contribution for decomposition can be written as "
+            "$\\mathrm{RC}_j = \\frac{E_j \\, (\\boldsymbol{\\Sigma}_{\\mathrm{factor}} \\mathbf{E}_{\\mathrm{active}})_j}{\\mathrm{TE}}$ "
+            "(numerator-style term aligned with the pack's risk decomposition). \\textbf{Marginal} contribution to risk "
+            "$\\mathrm{MCR}_j = \\partial \\mathrm{TE} / \\partial E_j$ supports risk budgeting. Enables factor-based performance attribution, "
             "risk decomposition, factor tilting decisions, and risk budgeting across factors."
         )
     

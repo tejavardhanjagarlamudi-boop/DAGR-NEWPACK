@@ -89,16 +89,16 @@ class ExpectedReturnBlock(BlockTemplate[ExpectedReturnInputs, ExpectedReturnOutp
         )
     
     def get_block_name(self) -> str:
-        return "ExpectedReturnBlock"
+        return "Expected Return"
     
     def get_block_description(self) -> str:
         return (
-            "Calculates ex-ante expected return using the Capital Asset Pricing Model (CAPM). "
-            "CAPM formula: E[R] = R_f + β × (E[R_m] - R_f) where R_f is risk-free rate, β is beta "
-            "(systematic risk measure), and E[R_m] is expected market return. Converts annualized expected "
-            "return to daily basis by dividing by 252 trading days. Provides outputs in multiple formats: "
-            "annualized decimal (e.g., 0.10 for 10%), daily decimal, annualized basis points (E[R] × 10000), "
-            "and daily basis points. Higher beta portfolios have higher expected returns reflecting greater "
+            "Calculates ex-ante \\textbf{expected return} using the \\textbf{Capital Asset Pricing Model (CAPM)}. "
+            "CAPM: $\\mathbb{E}[R] = R_f + \\beta \\, (\\mathbb{E}[R_m] - R_f)$ where $R_f$ is the risk-free rate, $\\beta$ is beta "
+            "(systematic risk), and $\\mathbb{E}[R_m]$ is expected market return. Converts annualized expected "
+            "return to a daily basis by dividing by $252$ trading days. Provides outputs in multiple formats: "
+            "annualized decimal (e.g.,\\ $0.10$ for $10\\%$), daily decimal, annualized basis points ($\\mathbb{E}[R] \\times 10^4$), "
+            "and daily basis points. Higher-$\\beta$ portfolios have higher expected returns reflecting greater "
             "systematic risk exposure. Used for forward-looking return expectations and portfolio optimization."
         )
     

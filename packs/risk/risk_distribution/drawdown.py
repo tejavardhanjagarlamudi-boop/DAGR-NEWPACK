@@ -152,17 +152,18 @@ class DrawdownBlock(BlockTemplate[DrawdownInputs, DrawdownOutputs, DrawdownConfi
         )
     
     def get_block_name(self) -> str:
-        return "DrawdownBlock"
+        return "Drawdown"
     
     def get_block_description(self) -> str:
         return (
-            "Calculates maximum drawdown and drawdown series from returns or cumulative returns. "
-            "Builds cumulative returns as V_cum(t) = V_0 × ∏(1 + R_i) and tracks running maximum "
-            "V_peak(t) = max(V_cum(1), ..., V_cum(t)). Calculates drawdown as DD(t) = (V_cum(t) - V_peak(t)) / V_peak(t), "
-            "which measures current decline from peak (always ≤ 0). Maximum drawdown is the worst drawdown "
-            "experienced: MDD = min(DD(t)). Calculates drawdown duration as time from peak to recovery. "
+            "Calculates \\textbf{maximum drawdown} and the \\textbf{drawdown series} from returns or cumulative values. "
+            "Builds cumulative wealth as $V_{\\mathrm{cum}}(t) = V_0 \\prod_i (1 + R_i)$ up to $t$ and tracks the running maximum "
+            "$V_{\\mathrm{peak}}(t) = \\max_{s \\le t} V_{\\mathrm{cum}}(s)$. Drawdown is "
+            "$\\mathrm{DD}(t) = \\frac{V_{\\mathrm{cum}}(t) - V_{\\mathrm{peak}}(t)}{V_{\\mathrm{peak}}(t)}$, "
+            "which measures the current decline from the peak (always $\\le 0$). \\textbf{Maximum drawdown} is the worst drawdown "
+            "experienced: $\\mathrm{MDD} = \\min_t \\mathrm{DD}(t)$. Computes drawdown \\textbf{duration} as time from peak to recovery. "
             "Larger (more negative) drawdowns indicate higher risk, and longer durations indicate slower recovery. "
-            "Key risk metric showing worst-case loss an investor would have experienced."
+            "Key risk metric for the worst peak-to-trough loss an investor would have experienced."
         )
     
     def get_block_inputs(self) -> Type[DrawdownInputs]:

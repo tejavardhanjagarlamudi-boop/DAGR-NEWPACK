@@ -137,17 +137,17 @@ class FactorExposureBlock(BlockTemplate[FactorExposureInputs, FactorExposureOutp
         )
     
     def get_block_name(self) -> str:
-        return "FactorExposureBlock"
+        return "Factor Exposure"
     
     def get_block_description(self) -> str:
         return (
-            "Calculates portfolio factor exposures from uploaded betas/factor loadings and positions. "
-            "Factor loading β_i,j represents exposure of asset i to factor j. Portfolio factor exposure "
-            "is calculated as E_j = Σ(w_i × β_i,j) where w_i is weight of asset i. Builds factor exposure "
-            "matrix E = [E_1, E_2, ..., E_k] for k factors. Calculates exposure contributions E_i,j = w_i × β_i,j "
-            "to identify which assets drive factor exposures. Supports risk decomposition, factor tilt analysis, "
-            "risk budgeting, and performance attribution. Factor exposures help understand sources of portfolio "
-            "risk and return beyond individual asset selection."
+            "Calculates portfolio \\textbf{factor exposures} from uploaded betas/factor loadings and positions. "
+            "Factor loading $\\beta_{i,j}$ is the exposure of asset $i$ to factor $j$. Portfolio exposure to factor $j$ is "
+            "$E_j = \\sum_i w_i \\, \\beta_{i,j}$ where $w_i$ is the weight of asset $i$. Builds the exposure vector "
+            "$\\mathbf{E} = [E_1,\\ldots,E_k]$ for $k$ factors. \\textbf{Contributions} $E_{i,j} = w_i \\, \\beta_{i,j}$ "
+            "show which holdings drive each factor. Supports risk decomposition, factor tilt analysis, "
+            "risk budgeting, and performance attribution. Factor exposures explain sources of portfolio "
+            "risk and return beyond single-name selection."
         )
     
     def get_block_inputs(self) -> Type[FactorExposureInputs]:

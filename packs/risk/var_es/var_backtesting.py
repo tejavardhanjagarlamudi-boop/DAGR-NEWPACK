@@ -155,17 +155,20 @@ class VaRBacktestingBlock(BlockTemplate[VaRBacktestingInputs, VaRBacktestingOutp
         )
     
     def get_block_name(self) -> str:
-        return "VaRBacktestingBlock"
+        return "VaR Backtesting"
     
     def get_block_description(self) -> str:
         return (
-            "Performs Kupiec backtesting for VaR to validate model accuracy. Calculates exception indicators "
-            "I_t = 1 if R_t < -VaR_t, else 0 and counts exceptions N = ΣI_t over test period. "
-            "Calculates expected exceptions E[N] = T × (1-α) and coverage ratio coverage = N / E[N]. "
-            "Performs Kupiec likelihood ratio test: LR = -2 × ln((α^N × (1-α)^(T-N)) / ((N/T)^N × (1-N/T)^(T-N))) "
-            "which follows chi-square distribution with 1 degree of freedom to test null hypothesis that "
-            "VaR model is correctly calibrated. Sets VAR_COVERAGE_WARN flag if coverage ∉ [0.5×E[N], 1.5×E[N]]. "
-            "Ideal coverage ratio is 1.0 (exactly as expected). Provides statistical validation of VaR model accuracy."
+            "Performs \\textbf{Kupiec} backtesting for VaR to validate model accuracy. Calculates exception indicators "
+            "$I_t = 1$ if $R_t < -\\mathrm{VaR}_t$, else $I_t = 0$, and counts exceptions $N = \\sum_t I_t$ over the test period. "
+            "Calculates expected exceptions $\\mathbb{E}[N] = T(1-\\alpha)$ and coverage ratio "
+            "$\\text{coverage} = N / \\mathbb{E}[N]$. "
+            "Performs the Kupiec likelihood ratio test: "
+            "$\\mathrm{LR} = -2 \\ln\\!\\left( \\frac{\\alpha^N (1-\\alpha)^{T-N}}{(N/T)^N (1-N/T)^{T-N}} \\right)$, "
+            "which follows a $\\chi^2$ distribution with $1$ degree of freedom under the null that the "
+            "VaR model is correctly calibrated. Sets \\texttt{VAR\\_COVERAGE\\_WARN} if "
+            "$\\text{coverage} \\notin [0.5 \\times \\mathbb{E}[N],\\, 1.5 \\times \\mathbb{E}[N]]$. "
+            "Ideal coverage ratio is $1.0$ (exactly as expected). Provides statistical validation of VaR model accuracy."
         )
     
     def get_block_inputs(self) -> Type[VaRBacktestingInputs]:

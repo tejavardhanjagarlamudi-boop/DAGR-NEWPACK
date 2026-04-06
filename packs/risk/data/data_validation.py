@@ -211,13 +211,13 @@ class DataValidationBlock(BlockTemplate[DataValidationInputs, DataValidationOutp
         )
     
     def get_block_name(self) -> str:
-        return "DataValidationBlock"
+        return "Data Validation"
     
     def get_block_description(self) -> str:
         return (
-            "Validates data quality per validator catalogue with comprehensive checks for schema compatibility, "
-            "duplicates, data gaps, invalid prices/FX rates, corporate action continuity, and data completeness. "
-            "Performs P0 (critical), P1 (warning), and P2 (info) level validations according to the RISK Pack "
+            "Validates data quality per validator catalogue with comprehensive checks for \\textbf{schema compatibility}, "
+            "\\textbf{duplicates}, \\textbf{data gaps}, \\textbf{invalid prices/FX rates}, \\textbf{corporate action continuity}, and \\textbf{data completeness}. "
+            "Performs \\textbf{P0} (critical), \\textbf{P1} (warning), and \\textbf{P2} (info) level validations according to the RISK Pack "
             "validator catalogue. All validation exceptions are automatically captured by the runtime exception "
             "queue infrastructure. Ensures data integrity before downstream risk calculations."
         )

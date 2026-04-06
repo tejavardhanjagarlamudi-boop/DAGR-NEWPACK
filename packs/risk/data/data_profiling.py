@@ -250,13 +250,15 @@ class DataProfilingBlock(BlockTemplate[DataProfilingInputs, DataProfilingOutputs
         )
     
     def get_block_name(self) -> str:
-        return "DataProfilingBlock"
+        return "Data Profiling"
     
     def get_block_description(self) -> str:
         return (
-            "Profiles data for comprehensive quality metrics including completeness, accuracy, consistency, "
-            "timeliness, uniqueness, and validity. Detects outliers using statistical methods (IQR, Z-score) "
-            "and domain-specific rules. Generates data quality scores and outlier flags with severity levels "
+            "Profiles data for comprehensive quality metrics including \\textbf{completeness}, \\textbf{accuracy}, \\textbf{consistency}, "
+            "\\textbf{timeliness}, \\textbf{uniqueness}, and \\textbf{validity}. Detects outliers using statistical methods such as the "
+            "\\textbf{interquartile range (IQR)} rule (bounds like $Q_1 - k \\cdot \\mathrm{IQR}$ and $Q_3 + k \\cdot \\mathrm{IQR}$) "
+            "and \\textbf{Z-score} thresholds (flag when $|z_i| = |(x_i - \\mu) / \\sigma|$ exceeds a cutoff), plus "
+            "domain-specific rules. Generates data quality scores and outlier flags with severity levels "
             "to assess data reliability for downstream risk calculations. Provides actionable insights for "
             "data quality improvement."
         )

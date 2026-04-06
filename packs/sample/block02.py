@@ -29,10 +29,15 @@ class Block02(BlockTemplate[Block02Inputs, Block02Outputs, Block02Config]):
         return Block02Outputs(result="Block02 executed")
     
     def get_block_name(self) -> str:
-        return "Block02"
+        return "Sample 2"
     
     def get_block_description(self) -> str:
-        return "Block02"
+        return (
+            "\\textbf{Sample demo block 2.} Part of the \\textbf{sample} pack for integration tests, UI smoke tests, and DAG walkthroughs. "
+            "Implements a minimal input/output contract so pipelines can be validated end-to-end without domain-specific risk math. "
+            "Execution is intentionally trivial: you can think of pass-through behavior as $y = x$ under the default configuration. "
+            "Richer demos may use $\\mathrm{ok} \\in \\{\\mathrm{true},\\mathrm{false}\\}$; this string is pure \\LaTeX{} markup."
+        )
     
     def get_block_inputs(self) -> Type[Block02Inputs]:
         return Block02Inputs

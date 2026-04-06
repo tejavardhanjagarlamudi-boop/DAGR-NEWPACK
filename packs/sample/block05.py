@@ -29,10 +29,15 @@ class Block05(BlockTemplate[Block05Inputs, Block05Outputs, Block05Config]):
         return Block05Outputs(result="Block05 executed")
     
     def get_block_name(self) -> str:
-        return "Block05"
+        return "Sample 5"
     
     def get_block_description(self) -> str:
-        return "Block05"
+        return (
+            "\\textbf{Sample demo block 5.} Part of the \\textbf{sample} pack for integration tests, UI smoke tests, and DAG walkthroughs. "
+            "Implements a minimal input/output contract so pipelines can be validated end-to-end without domain-specific risk math. "
+            "Suitable for demonstrating retries, idempotency checks, or logging without coupling to market data. "
+            "Documentation-only example: $\\Delta t \\le \\varepsilon$. Pure \\LaTeX{} markup."
+        )
     
     def get_block_inputs(self) -> Type[Block05Inputs]:
         return Block05Inputs

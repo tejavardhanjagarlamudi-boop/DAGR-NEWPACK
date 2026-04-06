@@ -136,17 +136,19 @@ class StressTestBlock(BlockTemplate[StressTestInputs, StressTestOutputs, StressT
         )
     
     def get_block_name(self) -> str:
-        return "StressTestBlock"
+        return "Stress Test"
     
     def get_block_description(self) -> str:
         return (
-            "Applies historical stress scenarios (3-5 canned scenarios) to current portfolio to assess potential losses. "
-            "Uses actual historical market movements from past crisis periods (e.g., 2008 financial crisis, "
-            "COVID-19 March 2020, dot-com bubble). For single portfolio-level scenarios: V_stressed = V_current × (1 + R_scenario). "
-            "For multi-asset stress: V_stressed = Σ(w_i × V_i × (1 + R_i_scenario)) where R_i_scenario is asset-specific "
-            "return from stress period. Calculates P&L impact as P&L = V_stressed - V_current and percentage impact "
-            "as %_impact = (V_stressed - V_current) / V_current × 100. Evaluates portfolio resilience under extreme "
-            "but plausible market conditions. Used for risk assessment, capital adequacy, risk limits, and regulatory compliance."
+            "Applies historical stress scenarios ($3$--$5$ canned scenarios) to the current portfolio to assess potential losses. "
+            "Uses actual historical market movements from past crisis periods (e.g., \\textbf{2008 financial crisis}, "
+            "\\textbf{COVID-19 March 2020}, \\textbf{dot-com bubble}). For single portfolio-level scenarios: "
+            "$V_{\\mathrm{stressed}} = V_{\\mathrm{current}} \\,(1 + R_{\\mathrm{scenario}})$. "
+            "For multi-asset stress: "
+            "$V_{\\mathrm{stressed}} = \\sum_i w_i \\, V_i \\, (1 + R_{i,\\mathrm{scenario}})$ where $R_{i,\\mathrm{scenario}}$ is the asset-specific "
+            "return from the stress period. Calculates P\\&L impact as $\\mathrm{P\\&L} = V_{\\mathrm{stressed}} - V_{\\mathrm{current}}$ and percentage impact "
+            "as $\\%\\,\\mathrm{impact} = \\frac{V_{\\mathrm{stressed}} - V_{\\mathrm{current}}}{V_{\\mathrm{current}}} \\times 100$. "
+            "Evaluates portfolio resilience under extreme but plausible market conditions. Used for risk assessment, capital adequacy, risk limits, and regulatory compliance."
         )
     
     def get_block_inputs(self) -> Type[StressTestInputs]:

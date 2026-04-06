@@ -29,10 +29,15 @@ class Block04(BlockTemplate[Block04Inputs, Block04Outputs, Block04Config]):
         return Block04Outputs(result="Block04 executed")
     
     def get_block_name(self) -> str:
-        return "Block04"
+        return "Sample 4"
     
     def get_block_description(self) -> str:
-        return "Block04"
+        return (
+            "\\textbf{Sample demo block 4.} Part of the \\textbf{sample} pack for integration tests, UI smoke tests, and DAG walkthroughs. "
+            "Implements a minimal input/output contract so pipelines can be validated end-to-end without domain-specific risk math. "
+            "Use it to rehearse branching, fan-out, or merge patterns in the DAG editor while keeping semantics obvious. "
+            "Illustrate toy constraints with $w_1 + w_2 = 1$ for placeholder weights; this string is pure \\LaTeX{} markup."
+        )
     
     def get_block_inputs(self) -> Type[Block04Inputs]:
         return Block04Inputs

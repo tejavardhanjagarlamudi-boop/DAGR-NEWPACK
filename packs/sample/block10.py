@@ -29,10 +29,15 @@ class Block10(BlockTemplate[Block10Inputs, Block10Outputs, Block10Config]):
         return Block10Outputs(result="Block10 executed")
     
     def get_block_name(self) -> str:
-        return "Block10"
+        return "Sample 10"
     
     def get_block_description(self) -> str:
-        return "Block10"
+        return (
+            "\\textbf{Sample demo block 10.} Part of the \\textbf{sample} pack for integration tests, UI smoke tests, and DAG walkthroughs. "
+            "Implements a minimal input/output contract so pipelines can be validated end-to-end without domain-specific risk math. "
+            "The last of the numbered samples---use it as a sink node or merge point in larger toy graphs. "
+            "Narrative-only timing: $T_{\\mathrm{wall}} = T_{\\mathrm{end}} - T_{\\mathrm{start}}$. Pure \\LaTeX{} markup."
+        )
     
     def get_block_inputs(self) -> Type[Block10Inputs]:
         return Block10Inputs

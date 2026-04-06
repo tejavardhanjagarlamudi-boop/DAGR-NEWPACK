@@ -106,18 +106,19 @@ class ExpectedShortfallBlock(BlockTemplate[ExpectedShortfallInputs, ExpectedShor
         )
     
     def get_block_name(self) -> str:
-        return "ExpectedShortfallBlock"
+        return "Expected Shortfall"
     
     def get_block_description(self) -> str:
         return (
-            "Calculates Expected Shortfall (ES), also known as Conditional Value at Risk (CVaR). "
+            "Calculates \\textbf{Expected Shortfall (ES)}, also known as \\textbf{Conditional Value at Risk (CVaR)}. "
             "ES measures the expected loss given that the loss exceeds the VaR threshold: "
-            "ES_α = -E[R | R ≤ -VaR_α]. For historical simulation, filters returns below VaR threshold "
-            "and calculates ES as negative mean of tail returns: ES_α = -mean(R_tail) where "
-            "R_tail = {R_i : R_i ≤ -VaR_α}. Provides more comprehensive view of tail risk than VaR alone "
-            "by considering magnitude of losses beyond VaR level. ES is always ≥ VaR and is a coherent "
-            "risk measure that satisfies subadditivity. Higher ES indicates greater tail risk. "
-            "Represents expected loss in worst (1-α)% of scenarios."
+            "$\\mathrm{ES}_\\alpha = -\\mathbb{E}[R \\mid R \\le -\\mathrm{VaR}_\\alpha]$. "
+            "For historical simulation, filter returns below the VaR threshold and compute ES as the negative mean of tail returns: "
+            "$\\mathrm{ES}_\\alpha = -\\mathrm{mean}(R_{\\mathrm{tail}})$ where "
+            "$R_{\\mathrm{tail}} = \\{ R_i : R_i \\le -\\mathrm{VaR}_\\alpha \\}$. "
+            "Provides a more comprehensive view of tail risk than VaR alone by considering the magnitude of losses beyond the VaR level. "
+            "$\\mathrm{ES}_\\alpha \\ge \\mathrm{VaR}_\\alpha$ always, and ES is a \\textbf{coherent} risk measure that satisfies \\textbf{subadditivity}. "
+            "Higher ES indicates greater tail risk. Represents the expected loss in the worst $(1-\\alpha)$ fraction of scenarios."
         )
     
     def get_block_inputs(self) -> Type[ExpectedShortfallInputs]:

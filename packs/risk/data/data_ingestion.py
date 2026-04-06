@@ -160,14 +160,15 @@ class DataIngestionBlock(BlockTemplate[DataIngestionInputs, DataIngestionOutputs
         )
     
     def get_block_name(self) -> str:
-        return "DataIngestionBlock"
+        return "Data Ingestion"
     
     def get_block_description(self) -> str:
         return (
-            "Ingests prices, FX rates, positions, transactions, and benchmarks from configured data sources. "
-            "Supports multiple input formats including CSV, Excel, JSON files, and REST API endpoints. "
+            "\\textbf{Ingests} \\textbf{prices}, \\textbf{FX rates}, \\textbf{positions}, \\textbf{transactions}, and "
+            "\\textbf{benchmarks} from configured data sources. "
+            "Supports multiple input formats including \\textbf{CSV}, \\textbf{Excel}, \\textbf{JSON} files, and \\textbf{REST} API endpoints. "
             "Normalizes data from different sources into standardized structures for downstream risk analytics. "
-            "Handles data loading, parsing, and consolidation from heterogeneous sources."
+            "Handles data loading, parsing, and consolidation from heterogeneous sources so later blocks can assume a single schema."
         )
     
     def get_block_inputs(self) -> Type[DataIngestionInputs]:

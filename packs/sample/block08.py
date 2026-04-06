@@ -29,10 +29,15 @@ class Block08(BlockTemplate[Block08Inputs, Block08Outputs, Block08Config]):
         return Block08Outputs(result="Block08 executed")
     
     def get_block_name(self) -> str:
-        return "Block08"
+        return "Sample 8"
     
     def get_block_description(self) -> str:
-        return "Block08"
+        return (
+            "\\textbf{Sample demo block 8.} Part of the \\textbf{sample} pack for integration tests, UI smoke tests, and DAG walkthroughs. "
+            "Implements a minimal input/output contract so pipelines can be validated end-to-end without domain-specific risk math. "
+            "Ideal for screenshots and tutorials where readable \\textbf{block names} and \\textbf{descriptions} matter more than compute. "
+            "Example equivalence: $a \\equiv b$. Pure \\LaTeX{} markup."
+        )
     
     def get_block_inputs(self) -> Type[Block08Inputs]:
         return Block08Inputs

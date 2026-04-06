@@ -134,19 +134,19 @@ class ConcentrationAnalysisBlock(BlockTemplate[ConcentrationAnalysisInputs, Conc
         )
     
     def get_block_name(self) -> str:
-        return "ConcentrationAnalysisBlock"
+        return "Concentration Analysis"
     
     def get_block_description(self) -> str:
         return (
-            "Calculates concentration metrics including Herfindahl-Hirschman Index (HHI) and top N holdings analysis. "
-            "HHI measures concentration: HHI = Σ(w_i²) × 10000 where w_i is weight of holding i. "
-            "HHI ranges from 0 (perfect diversification) to 10000 (single holding). "
-            "Calculates effective number of holdings as N_eff = 10000 / HHI (inverse of HHI). "
-            "Identifies top N holdings by sorting weights descending. Calculates top N concentration as "
-            "C_N = Σ(w_i) for i in top N holdings, expressed as percentage. Concentration ratio CR_N = C_N × 100. "
-            "Lower HHI indicates more diversified portfolio, higher HHI indicates concentration risk. "
-            "Effective holdings provides intuitive measure of diversification (how many equal-weighted holdings "
-            "would give same concentration). Used for risk assessment and diversification monitoring."
+            "Calculates concentration metrics including \\textbf{Herfindahl--Hirschman Index (HHI)} and \\textbf{top-}$N$ \\textbf{holdings} analysis. "
+            "HHI: $\\mathrm{HHI} = \\bigl( \\sum_i w_i^2 \\bigr) \\times 10000$ where $w_i$ is the weight of holding $i$. "
+            "HHI ranges from $0$ (perfect diversification) to $10000$ (single name). "
+            "\\textbf{Effective} number of names: $N_{\\mathrm{eff}} = 10000 / \\mathrm{HHI}$. "
+            "Top-$N$ weights (sorted descending) give concentration $C_N = \\sum_{i \\le N} w_i$ as a fraction; "
+            "concentration ratio $\\mathrm{CR}_N = C_N \\times 100$ in percent terms. "
+            "Lower HHI $\\Rightarrow$ more diversified; higher HHI $\\Rightarrow$ concentration risk. "
+            "$N_{\\mathrm{eff}}$ answers ``how many equal-weighted names yield the same concentration?'' "
+            "Used for risk assessment and diversification monitoring."
         )
     
     def get_block_inputs(self) -> Type[ConcentrationAnalysisInputs]:

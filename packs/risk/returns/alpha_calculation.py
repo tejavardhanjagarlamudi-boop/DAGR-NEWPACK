@@ -130,17 +130,18 @@ class AlphaCalculationBlock(BlockTemplate[AlphaCalculationInputs, AlphaCalculati
         )
     
     def get_block_name(self) -> str:
-        return "AlphaCalculationBlock"
+        return "Alpha Calculation"
     
     def get_block_description(self) -> str:
         return (
-            "Calculates Jensen alpha vs benchmark using portfolio and benchmark returns with risk-free rate adjustment. "
-            "Computes active return as R_active = R_portfolio - R_benchmark. Calculates beta over specified window "
-            "using β = Cov(R_portfolio, R_benchmark) / Var(R_benchmark). Computes Jensen alpha as "
-            "α = R_portfolio - (R_f + β × (R_benchmark - R_f)) where R_f is the risk-free rate. "
-            "Annualizes alpha by multiplying daily alpha by 252 (trading days). Beta is calculated over a "
-            "configurable window (default 252 days) to capture recent market sensitivity. Positive alpha indicates "
-            "risk-adjusted outperformance, negative alpha indicates underperformance."
+            "Calculates \\textbf{Jensen's alpha} versus a benchmark using portfolio and benchmark returns with a risk-free adjustment. "
+            "Active return: $R_{\\mathrm{active}} = R_{\\mathrm{portfolio}} - R_{\\mathrm{benchmark}}$. Beta over the window: "
+            "$\\beta = \\mathrm{Cov}(R_{\\mathrm{portfolio}}, R_{\\mathrm{benchmark}}) / \\mathrm{Var}(R_{\\mathrm{benchmark}})$. "
+            "Jensen alpha: "
+            "$\\alpha = R_{\\mathrm{portfolio}} - \\bigl( R_f + \\beta \\, (R_{\\mathrm{benchmark}} - R_f) \\bigr)$ where $R_f$ is the risk-free rate. "
+            "Annualizes alpha by multiplying daily $\\alpha$ by $252$ trading days. Beta uses a "
+            "configurable window (default $252$ days) for recent market sensitivity. Positive $\\alpha$ indicates "
+            "risk-adjusted outperformance; negative $\\alpha$ indicates underperformance."
         )
     
     def get_block_inputs(self) -> Type[AlphaCalculationInputs]:

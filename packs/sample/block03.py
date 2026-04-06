@@ -29,10 +29,16 @@ class Block03(BlockTemplate[Block03Inputs, Block03Outputs, Block03Config]):
         return Block03Outputs(result="Block03 executed")
     
     def get_block_name(self) -> str:
-        return "Block03"
+        return "Sample 3"
     
     def get_block_description(self) -> str:
-        return "Block03"
+        return (
+            "\\textbf{Sample demo block 3.} Part of the \\textbf{sample} pack for integration tests, UI smoke tests, and DAG walkthroughs. "
+            "Implements a minimal input/output contract so pipelines can be validated end-to-end without domain-specific risk math. "
+            "Execution is intentionally trivial so schedulers and serializers can be stress-tested independently of quantitative detail. "
+            "Express toy identities like $V_{t+1} = V_t$ when documenting hypothetical flows. "
+            "This string is pure \\LaTeX{} markup (\\textbf{bold} for emphasis)."
+        )
     
     def get_block_inputs(self) -> Type[Block03Inputs]:
         return Block03Inputs

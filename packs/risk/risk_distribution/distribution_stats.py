@@ -131,17 +131,19 @@ class DistributionStatsBlock(BlockTemplate[DistributionStatsInputs, Distribution
         )
     
     def get_block_name(self) -> str:
-        return "DistributionStatsBlock"
+        return "Distribution Statistics"
     
     def get_block_description(self) -> str:
         return (
-            "Calculates comprehensive distribution statistics including mean, standard deviation, skewness, "
-            "kurtosis, and percentiles from returns series. Mean: μ = (1/n) × ΣR_i. Standard deviation uses "
-            "sample formula: σ = √(Σ(R_i - μ)² / (n-1)). Skewness measures asymmetry: Skew = E[((R - μ) / σ)³] "
+            "Calculates comprehensive distribution statistics including \\textbf{mean}, \\textbf{standard deviation}, \\textbf{skewness}, "
+            "\\textbf{excess kurtosis}, and \\textbf{percentiles} from a returns series. Mean: $\\mu = \\frac{1}{n} \\sum_i R_i$. "
+            "Sample standard deviation: "
+            "$\\sigma = \\sqrt{ \\sum_i (R_i - \\mu)^2 / (n-1) }$. Skewness measures asymmetry: "
+            "$\\mathrm{Skew} = \\mathbb{E}\\bigl[ ((R-\\mu)/\\sigma)^3 \\bigr]$ "
             "(positive = right tail, negative = left tail). Excess kurtosis measures tail heaviness: "
-            "Kurt = E[((R - μ) / σ)⁴] - 3 (positive = heavy tails, negative = light tails). "
-            "Calculates percentiles (1, 5, 10, 25, 50, 75, 90, 95, 99) using linear interpolation. "
-            "Provides insights into distributional properties beyond mean and volatility for comprehensive risk assessment."
+            "$\\mathrm{Kurt}_{\\mathrm{ex}} = \\mathbb{E}\\bigl[ ((R-\\mu)/\\sigma)^4 \\bigr] - 3$ (positive = heavy tails, negative = light tails). "
+            "Calculates percentiles ($1$, $5$, $10$, $25$, $50$, $75$, $90$, $95$, $99$) using linear interpolation. "
+            "Provides insight into distributional properties beyond mean and volatility for comprehensive risk assessment."
         )
     
     def get_block_inputs(self) -> Type[DistributionStatsInputs]:

@@ -165,19 +165,19 @@ class ExposureAnalysisBlock(BlockTemplate[ExposureAnalysisInputs, ExposureAnalys
         )
     
     def get_block_name(self) -> str:
-        return "ExposureAnalysisBlock"
+        return "Exposure Analysis"
     
     def get_block_description(self) -> str:
         return (
-            "Calculates portfolio exposure by asset, sector, and region with net/gross exposure analysis. "
-            "Asset exposure: E_asset_i = V_i (absolute) or w_i × 100 (percentage). Sector exposure aggregates "
-            "by sector: E_sector_j = Σ(V_i) for all assets i in sector j. Region exposure aggregates by region: "
-            "E_region_k = Σ(V_i) for all assets i in region k. Calculates percentage exposure as "
-            "%_exposure = E_dimension / V_total × 100. For long/short portfolios, calculates net exposure "
-            "E_net = E_long - E_short (positive = net long, negative = net short) and gross exposure "
-            "E_gross = E_long + |E_short| (total market exposure including leverage). "
-            "Identifies concentration risks, sector tilts, geographic exposure, and positioning. "
-            "Used for concentration analysis, risk limits, regulatory reporting, and portfolio construction."
+            "Calculates portfolio \\textbf{exposure} by \\textbf{asset}, \\textbf{sector}, and \\textbf{region} with \\textbf{net} / \\textbf{gross} analysis. "
+            "Asset exposure: $E_{\\mathrm{asset},i} = V_i$ (absolute) or $w_i \\times 100$ (percentage). Sector exposure aggregates "
+            "within sector $j$: $E_{\\mathrm{sector},j} = \\sum_{i \\in j} V_i$. Region exposure aggregates within region $k$: "
+            "$E_{\\mathrm{region},k} = \\sum_{i \\in k} V_i$. Percentage exposure: "
+            "$\\% = \\frac{E_{\\mathrm{dimension}}}{V_{\\mathrm{total}}} \\times 100$. For long/short books, \\textbf{net} exposure "
+            "$E_{\\mathrm{net}} = E_{\\mathrm{long}} - E_{\\mathrm{short}}$ (positive = net long, negative = net short) and \\textbf{gross} "
+            "$E_{\\mathrm{gross}} = E_{\\mathrm{long}} + |E_{\\mathrm{short}}|$ (scaled exposure including leverage). "
+            "Surfaces concentration, sector tilts, geography, and directional positioning. "
+            "Used for limits, regulatory views, and portfolio construction."
         )
     
     def get_block_inputs(self) -> Type[ExposureAnalysisInputs]:

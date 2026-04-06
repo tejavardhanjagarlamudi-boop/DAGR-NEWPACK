@@ -200,16 +200,19 @@ class VaRHistoricalSimulationBlock(BlockTemplate[VaRHistoricalSimulationInputs, 
         )
     
     def get_block_name(self) -> str:
-        return "VaRHistoricalSimulationBlock"
+        return "VaR Historical Simulation"
     
     def get_block_description(self) -> str:
         return (
-            "Calculates Value at Risk (VaR) using Historical Simulation method. Applies current portfolio weights "
-            "to historical asset returns to simulate portfolio returns: R_port_hist(t) = Σ(w_i × R_i_hist(t)). "
-            "Sorts simulated portfolio returns and calculates VaR as negative of percentile: "
-            "VaR_α = -percentile(R_port_hist, (1-α)) where α is confidence level (0.95 or 0.99). "
-            "Uses configurable lookback window (default 250 days, range 100-1000). Calculates 30-day exceptions "
-            "(count of days where actual return < -VaR) and coverage ratio (exceptions / expected_exceptions). "
+            "Calculates \\textbf{Value at Risk (VaR)} using the \\textbf{Historical Simulation} method. Applies current portfolio weights "
+            "to historical asset returns to simulate portfolio returns: "
+            "$R_{\\mathrm{port,hist}}(t) = \\sum_i w_i \\, R_{i,\\mathrm{hist}}(t)$. "
+            "Sorts simulated portfolio returns and calculates VaR as the negative of the empirical quantile: "
+            "$\\mathrm{VaR}_\\alpha = -\\mathrm{percentile}\\bigl(R_{\\mathrm{port,hist}},\\, 1-\\alpha\\bigr)$ where "
+            "$\\alpha$ is the confidence level (e.g.\\ $0.95$ or $0.99$). "
+            "Uses a configurable lookback window (default $250$ days, range $100$--$1000$). Calculates $30$-day \\textbf{exceptions} "
+            "(count of days where actual return $< -\\mathrm{VaR}$) and \\textbf{coverage ratio} "
+            "$\\text{coverage} = \\text{exceptions} / \\mathbb{E}[\\text{exceptions}]$. "
             "Non-parametric method that captures fat tails and non-normal distributions without distributional assumptions."
         )
     

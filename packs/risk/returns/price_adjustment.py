@@ -235,16 +235,17 @@ class PriceAdjustmentBlock(BlockTemplate[PriceAdjustmentInputs, PriceAdjustmentO
         )
     
     def get_block_name(self) -> str:
-        return "PriceAdjustmentBlock"
+        return "Price Adjustment"
     
     def get_block_description(self) -> str:
         return (
-            "Applies corporate actions (splits, dividends, spin-offs) to price data and calculates total return "
-            "factors. Implements split adjustments (P_adj = P_raw × split_ratio), dividend adjustments "
-            "(P_adj = P_raw - dividend), and total return factor calculation (TR_factor = (P_adj + dividend) / P_adj_prev). "
-            "Performs rigorous continuity checks around corporate action windows [t-2, t+2] to ensure total return "
-            "continuity error ≤ 1 bps (0.0001). Emits 412-UNADJUSTED_SERIES error if continuity check fails. "
-            "Ensures accurate return calculations by properly reflecting all corporate actions in price adjustments."
+            "Applies corporate actions (\\textbf{splits}, \\textbf{dividends}, \\textbf{spin-offs}) to price data and calculates \\textbf{total return} "
+            "factors. Implements split adjustments ($P_{\\mathrm{adj}} = P_{\\mathrm{raw}} \\times \\text{split\\_ratio}$), dividend adjustments "
+            "($P_{\\mathrm{adj}} = P_{\\mathrm{raw}} - \\text{dividend}$), and total return factor "
+            "$\\mathrm{TR\\_factor} = \\frac{P_{\\mathrm{adj}} + \\text{dividend}}{P_{\\mathrm{adj,prev}}}$. "
+            "Performs continuity checks around corporate action windows $[t-2,\\, t+2]$ so total-return "
+            "continuity error is $\\le 1$ bp ($0.0001$). Emits \\texttt{412-UNADJUSTED\\_SERIES} if the continuity check fails. "
+            "Ensures accurate return calculations by reflecting corporate actions consistently in adjusted prices."
         )
     
     def get_block_inputs(self) -> Type[PriceAdjustmentInputs]:

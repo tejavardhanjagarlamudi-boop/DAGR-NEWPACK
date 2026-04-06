@@ -166,19 +166,17 @@ class TrackingErrorBlock(BlockTemplate[TrackingErrorInputs, TrackingErrorOutputs
         )
     
     def get_block_name(self) -> str:
-        return "TrackingErrorBlock"
+        return "Tracking Error"
     
     def get_block_description(self) -> str:
         return (
-            "Calculates ex-ante tracking error with factor vs idiosyncratic risk breakdown. "
-            "Computes active factor exposures as E_active = E_portfolio - E_benchmark. "
-            "Calculates factor risk as σ_factor² = E_active^T × Σ_factor × E_active where Σ_factor is "
-            "factor covariance matrix. Calculates idiosyncratic risk as σ_idio² = Σ(w_i² × σ_idio_i²). "
-            "Total tracking error is TE = √(σ_factor² + σ_idio²). Provides percentage breakdown showing "
-            "contribution of factor risk vs idiosyncratic risk. Lower tracking error indicates portfolio "
-            "closely tracks benchmark. Factor risk represents systematic risk from factor exposures, while "
-            "idiosyncratic risk represents asset-specific diversifiable risk. Forward-looking measure based "
-            "on current exposures rather than historical returns."
+            "Calculates ex-ante \\textbf{tracking error} with \\textbf{factor} vs \\textbf{idiosyncratic} risk breakdown. "
+            "Active factor exposures: $\\mathbf{E}_{\\mathrm{active}} = \\mathbf{E}_{\\mathrm{portfolio}} - \\mathbf{E}_{\\mathrm{benchmark}}$. "
+            "Factor variance: $\\sigma_{\\mathrm{factor}}^2 = \\mathbf{E}_{\\mathrm{active}}^{\\mathsf{T}} \\, \\boldsymbol{\\Sigma}_{\\mathrm{factor}} \\, \\mathbf{E}_{\\mathrm{active}}$ where $\\boldsymbol{\\Sigma}_{\\mathrm{factor}}$ is the factor covariance matrix. "
+            "Idiosyncratic variance: $\\sigma_{\\mathrm{idio}}^2 = \\sum_i w_i^2 \\, \\sigma_{\\mathrm{idio},i}^2$. "
+            "Total tracking error: $\\mathrm{TE} = \\sqrt{ \\sigma_{\\mathrm{factor}}^2 + \\sigma_{\\mathrm{idio}}^2 }$. Provides percentage breakdown of factor vs idiosyncratic risk. Lower TE means the portfolio "
+            "tracks the benchmark more closely. Factor risk is systematic; idiosyncratic risk is diversifiable. Forward-looking, based "
+            "on current exposures rather than realized returns."
         )
     
     def get_block_inputs(self) -> Type[TrackingErrorInputs]:

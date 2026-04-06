@@ -53,8 +53,9 @@ class TransitionBlock(BlockTemplate[TransitionInputs, TransitionOutputs, Transit
 
     def get_block_description(self) -> str:
         return (
-            "Converts upstream block output into downstream block input. "
-            "Optional data transformation config describes the mapping (future: DSL)."
+            "\\textbf{Converts upstream block output into downstream block input.} "
+            "Optional \\texttt{data\\_transformation} configuration describes the mapping (future: a small DSL). "
+            "Use this block when you need a typed handoff between DAG nodes without duplicating business logic."
         )
 
     def get_block_inputs(self) -> type[BaseModel]:

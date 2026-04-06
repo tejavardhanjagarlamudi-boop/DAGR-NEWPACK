@@ -148,17 +148,19 @@ class BetaCalculationBlock(BlockTemplate[BetaCalculationInputs, BetaCalculationO
         )
     
     def get_block_name(self) -> str:
-        return "BetaCalculationBlock"
+        return "Beta Calculation"
     
     def get_block_description(self) -> str:
         return (
-            "Calculates portfolio beta via regression/covariance with market returns. Beta measures sensitivity "
-            "of portfolio returns to market returns: β = Cov(R_portfolio, R_market) / Var(R_market). "
-            "Alternative formula: β = ρ × (σ_portfolio / σ_market) using correlation. Also performs OLS regression "
-            "R_portfolio = α + β × R_market + ε to obtain beta (slope), alpha (intercept), and R-squared. "
-            "Supports rolling beta calculation over specified window (e.g., 60, 120, 252 days) for time-varying "
-            "market sensitivity. Beta = 1.0 means portfolio moves with market, β > 1.0 is aggressive (more volatile), "
-            "β < 1.0 is defensive (less volatile). Key measure of systematic risk in CAPM framework."
+            "Calculates portfolio \\textbf{beta} via regression/covariance with market returns. Beta measures sensitivity "
+            "of portfolio returns to market returns: "
+            "$\\beta = \\mathrm{Cov}(R_{\\mathrm{portfolio}}, R_{\\mathrm{market}}) / \\mathrm{Var}(R_{\\mathrm{market}})$. "
+            "Alternative formula: $\\beta = \\rho \\, (\\sigma_{\\mathrm{portfolio}} / \\sigma_{\\mathrm{market}})$ using correlation $\\rho$. "
+            "Also performs OLS regression "
+            "$R_{\\mathrm{portfolio}} = \\alpha + \\beta \\, R_{\\mathrm{market}} + \\varepsilon$ to obtain beta (slope), alpha (intercept), and $R^2$. "
+            "Supports rolling beta over a specified window (e.g.,\\ $60$, $120$, $252$ days) for time-varying "
+            "market sensitivity. $\\beta = 1.0$ means the portfolio moves with the market; $\\beta > 1.0$ is aggressive (more volatile); "
+            "$\\beta < 1.0$ is defensive (less volatile). Key measure of systematic risk in the \\textbf{CAPM} framework."
         )
     
     def get_block_inputs(self) -> Type[BetaCalculationInputs]:

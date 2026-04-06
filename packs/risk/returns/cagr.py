@@ -131,16 +131,17 @@ class CAGRBlock(BlockTemplate[CAGRInputs, CAGROutputs, CAGRConfig]):
         return CAGROutputs(cagr_value=float(cagr))
     
     def get_block_name(self) -> str:
-        return "CAGRBlock"
+        return "CAGR"
     
     def get_block_description(self) -> str:
         return (
-            "Calculates Compound Annual Growth Rate (CAGR) from returns series or value endpoints. "
-            "CAGR formula from values: CAGR = ((V_end / V_start)^(1/n) - 1) × 100 where n is number of years. "
-            "CAGR formula from returns: CAGR = ((1 + R_total)^(1/n) - 1) × 100 where R_total = ∏(1 + R_i) - 1. "
-            "Converts period returns to annualized rate, handling both daily (252 trading days/year) and "
-            "irregular return series. Uses actual calendar days for date-based calculations. "
-            "Returns percentage value representing the mean annual growth rate over the specified period."
+            "Calculates \\textbf{Compound Annual Growth Rate (CAGR)} from a returns series or from value endpoints. "
+            "From values: $\\mathrm{CAGR} = \\bigl( (V_{\\mathrm{end}} / V_{\\mathrm{start}})^{1/n} - 1 \\bigr) \\times 100$ where $n$ is years. "
+            "From returns: $\\mathrm{CAGR} = \\bigl( (1 + R_{\\mathrm{total}})^{1/n} - 1 \\bigr) \\times 100$ where "
+            "$R_{\\mathrm{total}} = \\prod_i (1 + R_i) - 1$. "
+            "Converts period returns to an annualized rate, handling both daily ($252$ trading days per year) and "
+            "irregular series. Uses actual calendar span for date-based $n$. "
+            "Returns a percentage representing the mean annual growth rate over the specified horizon."
         )
     
     def get_block_inputs(self) -> Type[CAGRInputs]:
