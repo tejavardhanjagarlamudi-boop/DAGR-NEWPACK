@@ -140,50 +140,69 @@ class F1:
         return None
 
     def validate_and_correct(self, dag: DAG) -> tuple[DAG, bool]:
-       
-        # Reset DAG state before validation (engine mutates dag_status)
-        dag.dag_status = None
-        dag.validation_errors = []
+        """
+        Runs a sandboxed Critic-Corrector self-repair loop on a copy of the DAG.
+        The original user's active session DAG is kept safe and unmodified until a 
+        patched candidate passes all validation checks in memory.
+        """
+        # Validate a copy of the DAG first to avoid mutating original state
+        test_dag = deepcopy(dag)
+        test_dag.dag_status = None
+        test_dag.validation_errors = []
 
-        is_valid, errors, missing_blocks = self._validate(dag)
+        is_valid, errors, missing_blocks = self._validate(test_dag)
 
         if is_valid:
-            logger.info("[F1] DAG is valid on first check. ")
-            return dag, True
+            logger.info("[F1] DAG is valid on first check.")
+            return test_dag, True
 
         logger.warning(
-            "[F1] DAG invalid. Starting correction loop (max %d retries).",
+            "[F1] DAG invalid. Starting sandboxed correction loop (max %d retries).",
             MAX_RETRIES
         )
 
+        sandbox_dag = deepcopy(dag)
+
         for attempt in range(1, MAX_RETRIES + 1):
-            logger.info("[F1] Correction attempt %d/%d", attempt, MAX_RETRIES)
+            logger.info("[F1] Sandboxed correction attempt %d/%d", attempt, MAX_RETRIES)
 
-            # Reset state before each retry
-            dag.dag_status = None
-            dag.validation_errors = []
+            # Reset sandbox DAG status
+            sandbox_dag.dag_status = None
+            sandbox_dag.validation_errors = []
 
-            dag = self._apply_llm_fix(dag, errors, missing_blocks)
+            # 1. Generation/Revision: F1 applies the patch dynamically to the sandboxed candidate
+            candidate_dag = self._apply_llm_fix(sandbox_dag, errors, missing_blocks)
 
-            # Reset state before re-validating
-            dag.dag_status = None
-            dag.validation_errors = []
+            # Reset candidate status before re-validating
+            candidate_dag.dag_status = None
+            candidate_dag.validation_errors = []
 
-            is_valid, errors, missing_blocks = self._validate(dag)
+            # 2. Critique: Validate the candidate DAG in-memory
+            candidate_valid, errors, missing_blocks = self._validate(candidate_dag)
 
-            if is_valid:
+            if candidate_valid:
                 logger.info(
-                    "[F1] DAG corrected successfully on attempt %d. ", attempt
+                    "[F1] DAG corrected and validated successfully in memory on attempt %d.", attempt
                 )
-                return dag, False
+                # 4. Final Bind: Apply/return the conformed sandbox candidate
+                return candidate_dag, False
+            else:
+                # 3. Traceback analysis: feed the new validation exceptions back for correction
+                logger.warning(
+                    "[F1] Attempt %d failed. Intercepted validation exceptions: %s",
+                    attempt,
+                    ", ".join(errors + [f"Missing: {m}" for m in missing_blocks])
+                )
+                # Set candidate_dag as the next baseline for incremental repair
+                sandbox_dag = candidate_dag
 
         # All retries exhausted — use safe fallback template
         logger.error(
-            "[F1] All %d correction attempts failed. Using safe fallback.", MAX_RETRIES
+            "[F1] All %d correction attempts failed in sandbox. Reverting to safe fallback.", MAX_RETRIES
         )
         fallback = self._safe_fallback_dag()
         if fallback:
             return fallback, False
 
-        # Absolute last resort: return the last attempted DAG as-is
-        return dag, False
+        # Absolute last resort: return the last attempted candidate
+        return sandbox_dag, False

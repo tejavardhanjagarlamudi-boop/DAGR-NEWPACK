@@ -86,7 +86,7 @@ class MockLLM(BaseChatModel):
             
         def _mock_structured_invoke(input_data: Any, *args: Any, **kwargs: Any) -> Any:
             # Dynamically import inside the function to prevent circular dependency
-            from agent.models import StructuredTask, PatchInstruction, DAGSummary, SubgraphResult, LedgerEntry, TemplateFindResult, OntologicalMapping, GuardrailCheckResult, NodeRiskCategory
+            from agent.models import StructuredTask, PatchInstruction, DAGSummary, SubgraphResult, LedgerEntry, TemplateFindResult, OntologicalMapping, GuardrailCheckResult, NodeRiskCategory, SemanticOntologicalMapping
             from agent.dag_generator import AtomicActionsOutput
             
             schema_name = getattr(schema, "__name__", str(schema))
@@ -203,10 +203,10 @@ class MockLLM(BaseChatModel):
                             "id": "healing_node",
                             "name": "Healing Node",
                             "description": "Injected node to repair connection",
-                            "blockId": "Data Ingestion",
+                            "blockId": "Sample 1",
                             "inputs": {}
                         }],
-                        nodes_to_remove=[],
+                        nodes_to_remove=["broken_node"],
                         edges_to_add=[],
                         edges_to_remove=[]
                     )
@@ -317,6 +317,62 @@ class MockLLM(BaseChatModel):
                         risk_level="SAFE",
                         reason="Standard low-impact data ingestion or preparation block."
                     )
+            
+            elif schema_name == "SemanticOntologicalMapping" or schema is SemanticOntologicalMapping:
+                input_str = str(input_data).lower()
+                mappings = {}
+                if "ingest" in input_str or "dataingestion" in input_str:
+                    mappings = {
+                        "file_paths": "file_paths",
+                        "positions": "positions",
+                        "prices": "prices",
+                        "fx_rates": "fx_rates",
+                        "transactions": "transactions",
+                        "benchmarks": "benchmarks"
+                    }
+                elif "returns" in input_str:
+                    mappings = {
+                        "adjusted_prices": "prices",
+                        "positions": "positions",
+                        "transactions": "transactions",
+                        "base_ccy": "base_ccy"
+                    }
+                elif "var" in input_str:
+                    mappings = {
+                        "weights": "weights",
+                        "historical_prices": "prices",
+                        "historical_fx": "fx_rates",
+                        "valuations": "positions"
+                    }
+                elif "adjustment" in input_str:
+                    mappings = {
+                        "prices": "prices",
+                        "corporate_actions": "corporate_actions"
+                    }
+                elif "fx" in input_str or "currency" in input_str:
+                    mappings = {
+                        "positions": "positions",
+                        "fx_rates": "fx_rates",
+                        "base_ccy": "base_ccy"
+                    }
+                elif "alpha" in input_str:
+                    mappings = {
+                        "portfolio_returns": "portfolio_returns",
+                        "benchmark_returns": "benchmark_returns",
+                        "risk_free_rate": "risk_free_rate",
+                        "market_returns": "market_returns"
+                    }
+                else:
+                    mappings = {
+                        "positions": "positions",
+                        "prices": "prices",
+                        "weights": "weights",
+                        "base_ccy": "base_ccy"
+                    }
+                return SemanticOntologicalMapping(
+                    mappings=mappings,
+                    explanation="Synthesized dynamic semantic mapping based on block name and metadata."
+                )
             
             # General fallback if schema supports dictionary instantiation
             if hasattr(schema, "model_validate"):

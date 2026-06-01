@@ -96,3 +96,15 @@ class NodeRiskCategory(BaseModel):
     risk_level: Literal["SAFE", "WARNING", "CRITICAL"] = Field(description="Operational risk category: SAFE, WARNING, or CRITICAL.")
     reason: str = Field(description="Operational justification for the risk classification.")
 
+
+class SemanticOntologicalMapping(BaseModel):
+    """Pydantic model representing dynamic variable mapping between parsed workspace datasets and block inputs."""
+    mappings: dict = Field(
+        default_factory=dict,
+        description="A dictionary mapping expected block input argument names (keys) to available workspace variables (values)."
+    )
+    explanation: str = Field(
+        description="Detailed semantic reasoning explaining why these fields were matched."
+    )
+
+

@@ -1,5 +1,6 @@
 import os
 import re
+import json
 import numpy as np
 import pandas as pd
 from typing import Dict, Any, List
@@ -126,6 +127,62 @@ class DataBinder:
             
         return price_series
 
+    def bind_semantically(self, node, available_data: Dict[str, Any], user_message: str) -> Dict[str, Any]:
+        """
+        Uses LLM schema introspection to map available workspace data structures to
+        the block's expected input schemas semantically at runtime.
+        """
+        from agent.llm import get_default_llm
+        from agent.models import SemanticOntologicalMapping
+        from runtime.library import Library
+
+        library = Library()
+        block_id = node.blockId
+        
+        # 1. Fetch expected schema from block library
+        block_schema = library.get_block_input_schema(block_id) or {}
+        df_schemas = library.get_block_dataframe_schemas(block_id) or {}
+        block_instance = library.get_block_by_id(block_id)
+        input_desc = block_instance.get_input_descriptions() if block_instance else {}
+
+        # 2. Get list of available data keys
+        available_keys = list(available_data.keys())
+
+        # Build prompt showing the block inputs and available workspace variables
+        prompt_content = f"""
+        You are an Ontological Data Stitcher at D.A.G.R.
+        We have an analytical block '{node.name}' (blockId: '{block_id}') that expects input parameters matching this schema:
+        Schema: {json.dumps(block_schema, indent=2)}
+        DataFrame schemas (if any): {json.dumps(df_schemas, indent=2)}
+        Input descriptions: {json.dumps(input_desc, indent=2)}
+
+        The active workspace environment has these pre-parsed financial datasets and variables available:
+        {json.dumps(available_keys, indent=2)}
+
+        User prompt context: "{user_message}"
+
+        Produce a SemanticOntologicalMapping object mapping the block's expected input parameter names (keys)
+        to the most semantically equivalent workspace variables (values).
+        Only map variables that match the type and description requirements.
+        If a required block parameter has no match, do NOT map it.
+        """
+
+        try:
+            llm = get_default_llm()
+            structured_llm = llm.with_structured_output(SemanticOntologicalMapping)
+            result = structured_llm.invoke(prompt_content)
+            
+            # Map the actual data objects using the returned dictionary mapping
+            mapped_inputs = {}
+            if result and hasattr(result, "mappings") and result.mappings:
+                for block_param, workspace_key in result.mappings.items():
+                    if workspace_key in available_data:
+                        mapped_inputs[block_param] = available_data[workspace_key]
+            return mapped_inputs
+        except Exception as e:
+            # Fallback to empty if LLM failed
+            return {}
+
     def bind_portfolio_data(self, dag: DAG, user_message: str) -> None:
         """
         Walks through the DAG nodes, detects known analytics blocks, 
@@ -138,6 +195,17 @@ class DataBinder:
         if not mock_holdings:
             return
             
+        # Dynamically load global base currency settings if available
+        settings_path = os.path.join(self.workspace_root, "runtime", "settings.json")
+        base_ccy = "USD"
+        if os.path.exists(settings_path):
+            try:
+                with open(settings_path, 'r', encoding='utf-8') as f:
+                    settings = json.load(f)
+                    base_ccy = settings.get("base_currency", "USD").upper()
+            except Exception:
+                pass
+
         # Compile positions list for ReturnsCalculationBlock
         positions = []
         weights = []
@@ -153,7 +221,7 @@ class DataBinder:
                 "quantity": float(units) if units else 1.0,
                 "value": float(val) if val else 0.0,
                 "base_currency_value": float(val) if val else 0.0,
-                "base_currency": "USD"
+                "base_currency": base_ccy
             })
             if total_value > 0 and val:
                 weights.append({
@@ -174,53 +242,80 @@ class DataBinder:
         # Ingested price timeseries
         historical_prices = self.generate_historical_prices(mock_holdings)
         
+        # Available workspace datasets for dynamic semantic binding
+        available_data = {
+            "file_paths": [self.mock_portfolio_path, self.benchmark_portfolio_path],
+            "positions": positions,
+            "prices": historical_prices,
+            "historical_prices": historical_prices,
+            "fx_rates": [{"date": "2025-01-01", "base_ccy": base_ccy, "quote_ccy": base_ccy, "rate": 1.0}],
+            "historical_fx": [{"date": "2025-01-01", "base_ccy": base_ccy, "quote_ccy": base_ccy, "rate": 1.0}],
+            "transactions": transactions,
+            "benchmarks": [{"date": "2025-01-01", "benchmark_id": "SP50", "total_return": 0.0}],
+            "weights": weights,
+            "valuations": positions,
+            "base_ccy": base_ccy,
+            "portfolio_returns": [{"date": "2025-01-01", "portfolio_return": 0.05}],
+            "benchmark_returns": [{"date": "2025-01-01", "benchmark_return": 0.04}],
+            "risk_free_rate": 0.02,
+            "market_returns": [{"date": "2025-01-01", "market_return": 0.04}],
+            "corporate_actions": []
+        }
+        
         for node in dag.nodes.values():
-            # Check by blockId or class name
             block_id = node.blockId
             
+            # 1. Establish robust static hardcoded mappings as baseline
+            hardcoded_inputs = {}
             if block_id == "DataIngestionBlock" or "ingest" in block_id.lower() or node.name.lower() == "data ingestion":
-                node.inputs = {
+                hardcoded_inputs = {
                     "file_paths": [self.mock_portfolio_path, self.benchmark_portfolio_path],
                     "positions": positions,
                     "prices": historical_prices,
-                    "fx_rates": [{"date": "2025-01-01", "base_ccy": "USD", "quote_ccy": "USD", "rate": 1.0}],
+                    "fx_rates": [{"date": "2025-01-01", "base_ccy": base_ccy, "quote_ccy": base_ccy, "rate": 1.0}],
                     "transactions": transactions,
                     "benchmarks": [{"date": "2025-01-01", "benchmark_id": "SP50", "total_return": 0.0}]
                 }
                 
             elif block_id == "ReturnsCalculationBlock" or "returns_calculation" in block_id.lower() or "returns calculation" in node.name.lower():
-                node.inputs = {
+                hardcoded_inputs = {
                     "adjusted_prices": historical_prices,
                     "positions": positions,
                     "transactions": transactions,
-                    "base_ccy": "USD"
+                    "base_ccy": base_ccy
                 }
                 
             elif block_id == "VaRHistoricalSimulationBlock" or "var_historical" in block_id.lower() or "var" in node.name.lower():
-                node.inputs = {
+                hardcoded_inputs = {
                     "weights": weights,
                     "historical_prices": historical_prices,
-                    "historical_fx": [{"date": "2025-01-01", "base_ccy": "USD", "quote_ccy": "USD", "rate": 1.0}],
+                    "historical_fx": [{"date": "2025-01-01", "base_ccy": base_ccy, "quote_ccy": base_ccy, "rate": 1.0}],
                     "valuations": positions
                 }
                 
             elif block_id == "PriceAdjustmentBlock" or "price_adjustment" in block_id.lower() or "price adjustment" in node.name.lower():
-                node.inputs = {
+                hardcoded_inputs = {
                     "prices": historical_prices,
                     "corporate_actions": []
                 }
                 
             elif block_id == "FXConversionBlock" or "fx_conversion" in block_id.lower() or "fx conversion" in node.name.lower():
-                node.inputs = {
+                hardcoded_inputs = {
                     "positions": positions,
-                    "fx_rates": [{"date": "2025-01-01", "base_ccy": "USD", "quote_ccy": "USD", "rate": 1.0}],
-                    "base_ccy": "USD"
+                    "fx_rates": [{"date": "2025-01-01", "base_ccy": base_ccy, "quote_ccy": base_ccy, "rate": 1.0}],
+                    "base_ccy": base_ccy
                 }
                 
             elif block_id == "AlphaCalculationBlock" or "alpha" in block_id.lower():
-                node.inputs = {
+                hardcoded_inputs = {
                     "portfolio_returns": [{"date": "2025-01-01", "portfolio_return": 0.05}],
                     "benchmark_returns": [{"date": "2025-01-01", "benchmark_return": 0.04}],
                     "risk_free_rate": 0.02,
                     "market_returns": [{"date": "2025-01-01", "market_return": 0.04}]
                 }
+                
+            # 2. Perform dynamic semantic variable mapping using LLM introspection
+            dynamic_inputs = self.bind_semantically(node, available_data, user_message)
+            
+            # 3. Resolve the conformed inputs - Dynamic overrides static
+            node.inputs = {**hardcoded_inputs, **dynamic_inputs}
