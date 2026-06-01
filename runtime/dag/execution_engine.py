@@ -104,6 +104,16 @@ class ExecutionEngine:
         has_failures = False
         
         for node in execution_order:
+            # Check if this node requires supervisor approval before running (Staged Execution Blueprint)
+            if node.inputs and node.inputs.get("requires_approval") == True:
+                # If not approved yet, we pause execution
+                if node.inputs.get("approval_status") != "APPROVED":
+                    logger.warning(f"[Staged Blueprint] Node '{node.id}' requires human approval. Pausing execution.")
+                    node.execution_status = ExecutionStatus.SKIPPED
+                    node.execution_error = "Paused: Pending supervisor approval hook."
+                    has_failures = True
+                    continue
+
             node_start_time = time.time()
             try:
                 logger.info(f"Executing node {node.id} ({node.name})")
@@ -112,11 +122,38 @@ class ExecutionEngine:
                 node.execution_time_ms = int(node_execution_time)
                 logger.info(f"Node {node.id} executed successfully in {node_execution_time:.2f}ms")
             except Exception as e:
+                logger.warning(f"[Runtime Exception Interceptor] Intercepted crash on node '{node.id}': {e}")
+                try:
+                    from agent.repair_agent import RuntimeRepairAgent
+                    from agent.patch_agent import PatchAgent
+                    
+                    repair_agent = RuntimeRepairAgent()
+                    patcher = PatchAgent()
+                    
+                    # Generate dynamic repair instruction
+                    patch_instruction = repair_agent.diagnose_and_repair(self.dag, node, e)
+                    
+                    if patch_instruction.nodes_to_add or patch_instruction.nodes_to_remove or patch_instruction.edges_to_add or patch_instruction.edges_to_remove:
+                        logger.info(f"[Live Healing] Applying dynamic runtime repair patch...")
+                        patcher._apply_instruction(self.dag, patch_instruction)
+                        
+                        # Re-run the node with updated block ID or inputs
+                        # Clear failed status and re-execute
+                        node.execution_status = ExecutionStatus.PENDING
+                        logger.info(f"[Live Healing] Re-running repaired node '{node.id}'...")
+                        node.execute()
+                        
+                        node_execution_time = (time.time() - node_start_time) * 1000
+                        node.execution_time_ms = int(node_execution_time)
+                        logger.info(f"[Self-Healed] Success! Node '{node.id}' completed on retry.")
+                        continue
+                except Exception as repair_error:
+                    logger.error(f"[Live Healing] Repair attempt failed: {repair_error}")
+                
                 has_failures = True
                 node_execution_time = (time.time() - node_start_time) * 1000
                 node.execution_time_ms = int(node_execution_time)
-                logger.error(f"Node {node.id} failed: {str(e)}")
-                # Error is already stored in node.execution_error by node.execute()
+                logger.error(f"Node {node.id} failed permanently: {str(e)}")
         
         total_execution_time = (time.time() - start_time) * 1000
         logger.info(f"DAG execution completed in {total_execution_time:.2f}ms")

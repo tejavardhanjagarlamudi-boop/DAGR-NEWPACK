@@ -24,7 +24,7 @@ from runtime.dag.execution_engine import ExecutionEngine
 from runtime.dag.exceptions import DAGValidationError, InvalidStateTransitionError
 from runtime.library import Library
 from typing import List, Literal, Optional, cast
-from agent.conversational_agent import ConversationalAgent
+from agent.parent_agent import ParentAgent
 
 logger = logging.getLogger(__name__)
 
@@ -426,7 +426,7 @@ async def websocket_chat(websocket: WebSocket):
     logger.info("WebSocket connection established")
     
     # Create a new agent instance for this connection
-    agent = ConversationalAgent()
+    agent = ParentAgent()
     
     try:
         while True:

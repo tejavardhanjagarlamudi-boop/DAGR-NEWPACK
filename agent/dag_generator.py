@@ -26,25 +26,83 @@ class DAGGenerator:
         """
         Generate a DAG based on the prompt.
         """
-
-        # Steps 0.9-1 : Needs to be a chain of thought process that will help the system understand 
-        # how to solve the problem.
-        # Step 0.9: Convert the prompt into a more mathematical description of the problem 
-        # that will help the rest of the system understand how this will need to work mathematically.
-        mathematical_description = self.convert_prompt_to_mathematical_description(prompt)
-
-        # Step 1: Split the prompt into its constituent atomic actions. 
-        # Ideally and SLM would be good at this (in the future). Generate a list of atomic actions. JSON output.
-        atomic_actions, action_edges = self.generate_atomic_actions(mathematical_description)
-
-        # Step 2: Identify the blocks that will be able to perform these atomic actions, output will be a json dictionary of block ids and the atomic actions they can perform.
-        # mapping the atomic actions to the blocks that can perform them.
+        import re
+        import json
+        from agent.prompts import get_combined_dag_generation_prompt
+        import logging
+        
+        logger = logging.getLogger(__name__)
+        
+        # Step 1: Query LLM once using the combined prompt
+        prompt_template = get_combined_dag_generation_prompt()
+        chain = prompt_template | self.llm
+        
+        try:
+            response = chain.invoke({"prompt": prompt})
+            response_text = response.content.strip()
+        except Exception as e:
+            logger.error("[DAGGenerator] Single LLM call failed: %s", e)
+            response_text = ""
+            
+        atomic_actions = []
+        action_edges = []
+        
+        # Step 2: Extract content inside <json>...</json> tags
+        json_match = re.search(r"<json>(.*?)</json>", response_text, re.DOTALL | re.IGNORECASE)
+        json_content = json_match.group(1).strip() if json_match else response_text.strip()
+        
+        # Remove markdown code blocks if any exist inside the tags
+        json_content = re.sub(r"```(?:json)?\s*", "", json_content)
+        json_content = re.sub(r"\s*```", "", json_content)
+        json_content = json_content.strip()
+        
+        # Step 3: Try standard JSON parsing
+        parsed = None
+        if json_content:
+            try:
+                parsed = json.loads(json_content)
+                if isinstance(parsed, dict):
+                    atomic_actions = parsed.get("atomic_actions", [])
+                    action_edges = parsed.get("action_edges", [])
+            except Exception as e:
+                logger.warning("[DAGGenerator] Standard JSON parsing failed (%s). Attempting heuristic fallback.", e)
+                
+        # Step 4: Robust Regex/Heuristic fallback if JSON parsing failed
+        if not atomic_actions:
+            # 4a. Find atomic actions list
+            actions_match = re.search(r'"atomic_actions"\s*:\s*\[(.*?)\]', json_content, re.DOTALL | re.IGNORECASE)
+            if actions_match:
+                atomic_actions = re.findall(r'"([^"]+)"', actions_match.group(1))
+            else:
+                lines = response_text.split("\n")
+                for line in lines:
+                    line_clean = line.strip()
+                    if line_clean.startswith("- ") or line_clean.startswith("* ") or re.match(r"^\d+\.\s+", line_clean):
+                        desc = re.sub(r"^[*-]\s+|^\d+\.\s+", "", line_clean).strip()
+                        if desc and not desc.startswith("<") and not desc.endswith(">") and len(desc) < 80:
+                            atomic_actions.append(desc)
+                            
+            # 4b. Find edges
+            edge_pairs = re.findall(r'\[\s*"([^"]+)"\s*,\s*"([^"]+)"\s*\]', json_content)
+            if edge_pairs:
+                action_edges = edge_pairs
+            else:
+                arrow_matches = re.findall(r'"([^"]+)"\s*(?:->|→)\s*"([^"]+)"', response_text)
+                if arrow_matches:
+                    action_edges = arrow_matches
+                    
+        # Sanitize and ensure format correct
+        sanitized_edges = []
+        for edge in action_edges:
+            if len(edge) == 2:
+                sanitized_edges.append((edge[0], edge[1]))
+                
+        logger.info("[DAGGenerator] Single-Step Compilation completed. Actions: %d, Edges: %d", len(atomic_actions), len(sanitized_edges))
+        
+        # Step 5: Identify the blocks and build the DAG
         block_action_mapping = self.identify_blocks(atomic_actions)
-
-        # Step 3: Generate a DAG based on the blocks
-        dag = self.generate_dag_from_blocks(block_action_mapping, action_edges)
-
-
+        dag = self.generate_dag_from_blocks(block_action_mapping, sanitized_edges)
+        
         return dag
 
 
@@ -97,20 +155,29 @@ class DAGGenerator:
             "action_edges": [("action1", "action2"), ("action2", "action3")]
         }
         """
-        output_parser = PydanticOutputParser(pydantic_object=AtomicActionsOutput)
-        
         prompt_template = get_atomic_actions_prompt()
         
-        chain = prompt_template | self.llm | output_parser
-        result = chain.invoke({
-            "description": mathematical_description,
-            "format_instructions": output_parser.get_format_instructions()
-        })
+        try:
+            # Bind AtomicActionsOutput directly to the LLM
+            structured_llm = self.llm.with_structured_output(AtomicActionsOutput)
+            chain = prompt_template | structured_llm
+            
+            result = chain.invoke({
+                "description": mathematical_description,
+                "format_instructions": ""  # No longer needed, but prompt expects format_instructions
+            })
+        except Exception as e:
+            # Handle potential failures gracefully (e.g. empty output, safety blocks) to prevent crashes
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.error("[DAGGenerator] Structured output generation failed (%s). Using fallback schema.", e)
+            result = AtomicActionsOutput(atomic_actions=[], action_edges=[])
         
         # Convert List[List[str]] edges to List[Tuple[str, str]]
-        action_edges = [(edge[0], edge[1]) for edge in result.action_edges]
+        action_edges = [(edge[0], edge[1]) for edge in result.action_edges if len(edge) == 2]
         
         return result.atomic_actions, action_edges
+
 
     def _build_transformation_description(self, source_block: BlockTemplate, target_block: BlockTemplate) -> str:
         """Build a text description for mapping source block output to target block input."""

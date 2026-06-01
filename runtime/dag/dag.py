@@ -188,8 +188,8 @@ class DAG:
         # Define valid transitions
         valid_transitions = {
             None: [ExecutionStatus.VALIDATING],  # Initial state
-            ExecutionStatus.VALIDATING: [ExecutionStatus.PENDING, ExecutionStatus.FAILED],
-            ExecutionStatus.PENDING: [ExecutionStatus.RUNNING],
+            ExecutionStatus.VALIDATING: [ExecutionStatus.PENDING, ExecutionStatus.FAILED, ExecutionStatus.VALIDATING],
+            ExecutionStatus.PENDING: [ExecutionStatus.RUNNING, ExecutionStatus.VALIDATING],
             ExecutionStatus.RUNNING: [ExecutionStatus.COMPLETED, ExecutionStatus.FAILED],
             ExecutionStatus.COMPLETED: [],  # Terminal state
             ExecutionStatus.FAILED: [],  # Terminal state

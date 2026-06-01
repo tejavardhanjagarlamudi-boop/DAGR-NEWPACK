@@ -14,7 +14,7 @@ class SampleAnalysisDAG(DAGTemplate):
             id="sample_node_1",
             name="Sample Analysis Step 1",
             description="First step in sample analysis",
-            blockId="Block01",
+            blockId="Sample 1",
             inputs={"result": "Initial sample analysis"}
         )
         
@@ -22,7 +22,7 @@ class SampleAnalysisDAG(DAGTemplate):
             id="sample_node_2",
             name="Sample Analysis Step 2",
             description="Second step in sample analysis",
-            blockId="Block02",
+            blockId="Sample 2",
             inputs={}
         )
         
@@ -50,7 +50,7 @@ class SimpleSampleDAG(DAGTemplate):
             id="simple_sample_node",
             name="Simple Sample Analysis",
             description="Basic sample analysis using a single block",
-            blockId="Block01",
+            blockId="Sample 1",
             inputs={"result": "Simple sample check"}
         )
         
@@ -59,4 +59,5 @@ class SimpleSampleDAG(DAGTemplate):
         dag.add_node(node1)
         
         return dag
+
 
