@@ -1,14 +1,20 @@
+import os
 import sys
 import asyncio
 
 # Ensure Unicode characters print correctly on Windows consoles
 sys.stdout.reconfigure(encoding='utf-8')
 
+# Dynamically add project root to sys.path to support importing from agent/
+project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if project_root not in sys.path:
+    sys.path.insert(0, project_root)
+
 try:
     from agent.parent_agent import ParentAgent
 except ImportError as e:
     print(f"Error importing ParentAgent: {e}")
-    print("Please make sure you are running this from the dagr-packs directory.")
+    print("Please make sure your PYTHONPATH contains the dagr-packs directory.")
     sys.exit(1)
 
 def run_trace(pa: ParentAgent, msg: str):

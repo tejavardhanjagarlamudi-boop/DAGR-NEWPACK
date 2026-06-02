@@ -10,10 +10,10 @@ import asyncio
 # Ensure Unicode characters print correctly on Windows consoles
 sys.stdout.reconfigure(encoding='utf-8')
 
-# Ensure we're in the right directory
-current_dir = os.path.dirname(os.path.abspath(__file__))
-if current_dir not in sys.path:
-    sys.path.insert(0, current_dir)
+# Dynamically add project root (parent of scripts/) to sys.path
+project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if project_root not in sys.path:
+    sys.path.insert(0, project_root)
 
 from agent.parent_agent import ParentAgent
 
@@ -23,7 +23,7 @@ async def run_verification():
     print("=" * 60)
     
     agent = ParentAgent()
-    agent.workspace_root = current_dir
+    agent.workspace_root = project_root
     
     # 1. Mutate state: Add holding
     print("\n[STEP 1: PORTFOLIO STATE MUTATION]")
@@ -37,7 +37,7 @@ async def run_verification():
     # 2. Vision Scanning: Analyze dashboard screenshot
     print("\n[STEP 2: DAGR MULTIMODAL SCANNER (IMAGE SCAN)]")
     # Make a mock dashboard image
-    mock_img_path = os.path.join(current_dir, "dashboard.png")
+    mock_img_path = os.path.join(project_root, "dashboard.png")
     with open(mock_img_path, "wb") as f:
         f.write(b"mock high fidelity dashboard layout screenshot")
         

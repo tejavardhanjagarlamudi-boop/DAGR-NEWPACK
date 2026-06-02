@@ -220,3 +220,6 @@ __marimo__/
 
 # Mac Crap
 .DS_Store
+
+# Generated D.A.G.R PDF reports and test assets
+*.pdf

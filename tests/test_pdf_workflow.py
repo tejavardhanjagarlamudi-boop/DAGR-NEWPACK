@@ -1,11 +1,10 @@
 import os
-import sys
+import pytest
 import logging
 from packs.risk.data.pdf_reader import PDFReaderBlock, PDFReaderInputs
 from packs.risk.data.pdf_generator import PDFGeneratorBlock, PDFGeneratorInputs
-from runtime.dag.dag import DAG, DAGNode
 
-# Configure logging to console
+# Configure logging
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger("PDFVerificationSuite")
 
@@ -41,8 +40,7 @@ def create_mock_input_pdf(file_path: str):
     story.append(Paragraph("This is a mock unstructured position log file compiled from multiple brokers.", body_style))
     story.append(Spacer(1, 10))
 
-    # Add pricing and quantity lines that matches the regex patterns in PDFReaderBlock:
-    # "Security: TSLA, Price: 220.5, Quantity: 100"
+    # Add pricing and quantity lines that match the regex patterns in PDFReaderBlock:
     story.append(Paragraph("Security: TSLA, Price: 220.50, Quantity: 500", body_style))
     story.append(Paragraph("Security: AAPL, Price: 175.25, Quantity: 1200", body_style))
     story.append(Paragraph("Security: GOOG, Price: 142.10, Quantity: 800", body_style))
@@ -51,24 +49,18 @@ def create_mock_input_pdf(file_path: str):
     doc.build(story)
     logger.info("Mock input PDF generated successfully!")
 
-def run_pdf_verification_suite():
-    input_pdf_path = "mock_portfolio_ledger.pdf"
-    output_pdf_path = "compiled_risk_report.pdf"
-
-    print("\n" + "="*80)
-    print("D.A.G.R PLATFORM PDF WORKFLOW VERIFICATION SUITE")
-    print("="*80)
+def test_pdf_verification_suite():
+    """Runs the full PDF reader/writer verification suite using pytest."""
+    input_pdf_path = "mock_portfolio_ledger_test.pdf"
+    output_pdf_path = "compiled_risk_report_test.pdf"
 
     try:
         # Step 1: Create dummy PDF input file
         create_mock_input_pdf(input_pdf_path)
 
-        print("\n" + "-"*80)
-        print("STAGE 1: VERIFYING PDF READER BLOCK")
-        print("-"*80)
-        
-        # Instantiate and configure PDF Reader
+        # STAGE 1: VERIFYING PDF READER BLOCK
         reader_block = PDFReaderBlock()
+        
         # Mock configure step
         from pydantic import BaseModel
         class DummyConfig(BaseModel):
@@ -81,13 +73,6 @@ def run_pdf_verification_suite():
         reader_inputs = PDFReaderInputs(file_path=input_pdf_path)
         reader_outputs = reader_block.execute(reader_inputs)
 
-        print("\n[Raw Text Extracted from PDF]:")
-        print(reader_outputs.text.strip())
-
-        print("\n[Structured Data Parsed from PDF]:")
-        import json
-        print(json.dumps(reader_outputs.parsed_data, indent=2))
-
         # Asserts
         assert len(reader_outputs.parsed_data["prices"]) > 0, "Failed to parse security prices!"
         assert len(reader_outputs.parsed_data["positions"]) > 0, "Failed to parse portfolio positions!"
@@ -95,14 +80,8 @@ def run_pdf_verification_suite():
         # Extract parsed details for Stage 2
         parsed_prices = reader_outputs.parsed_data["prices"]
         parsed_positions = reader_outputs.parsed_data["positions"]
-        
-        print("\n[SUCCESS] PDFReaderBlock successfully loaded, read text, and parsed unstructured parameters!")
 
-        print("\n" + "-"*80)
-        print("STAGE 2: VERIFYING PDF GENERATOR BLOCK")
-        print("-"*80)
-
-        # Instantiate and configure PDF Generator
+        # STAGE 2: VERIFYING PDF GENERATOR BLOCK
         generator_block = PDFGeneratorBlock()
         class GeneratorConfig(BaseModel):
             page_size: str = "letter"
@@ -137,23 +116,14 @@ def run_pdf_verification_suite():
         )
 
         generator_outputs = generator_block.execute(generator_inputs)
-        print(f"\nReport generated successfully! Output saved to: {generator_outputs.pdf_path}")
 
         # Asserts
         assert os.path.exists(output_pdf_path), "PDF Report file was not written to disk!"
         assert os.path.getsize(output_pdf_path) > 0, "Generated PDF is empty (0 bytes)!"
 
-        print("\n[SUCCESS] PDFGeneratorBlock successfully compiled tabular grids, spacer lines, and styling styles into a physical PDF document!")
-
-        print("\n" + "="*80)
-        print("ALL PDF CAPABILITIES VERIFIED SUCCESSFULLY!")
-        print("="*80 + "\n")
-
     finally:
         # Cleanup temporary files
-        if os.path.exists(input_pdf_path):
-            os.remove(input_pdf_path)
-            logger.info(f"Cleaned up temporary input file: {input_pdf_path}")
-
-if __name__ == "__main__":
-    run_pdf_verification_suite()
+        for temp_file in [input_pdf_path, output_pdf_path]:
+            if os.path.exists(temp_file):
+                os.remove(temp_file)
+                logger.info(f"Cleaned up temporary file: {temp_file}")

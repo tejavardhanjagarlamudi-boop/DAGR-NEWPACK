@@ -7,12 +7,13 @@
 | **Portfolio Name** | Mock Portfolio Alpha |
 | **Portfolio Type** | Active |
 | **Creation Date** | 2025-01-01 |
-| **Total Value** | USD 56,000,000.00 |
+| **Total Value** | USD 56,500,000.00 |
 | **Total Assets** | 52 |
 | **Base Currency** | USD |
 | **Benchmark** | S&P 50 (Custom) |
 
 ---
+
 
 
 
@@ -77,7 +78,7 @@
 | US0844231029 | ISIN | 2025-01-01 | 56.50 | USD | Equity | Common Stock | W. R. Berkley Corporation | NR | Financial Services | Insurance - Property & Casualty | Equity | 1000000 | 17699.12 | - | - | - |
 | US30231G1022 | ISIN | 2025-01-01 | 103.51 | USD | Equity | Common Stock | Exxon Mobil Corporation | NR | Energy | Oil & Gas Integrated | Equity | 1000000 | 9660.90 | - | - | - |
 | NVDA | TICKER | 2025-01-01 | 150.00 | USD | Equity | Common Stock | Nvidia Corporation | NR | Technology | Software - Application | Equity | 1000000.00 | 6666.67 | - | - | - |
-| AAPL | TICKER | 2025-01-01 | 150.00 | USD | Equity | Common Stock | Apple Inc. | NR | Technology | Software - Application | Equity | 5000000.00 | 33333.31 | - | - | - |
+| AAPL | TICKER | 2025-01-01 | 150.00 | USD | Equity | Common Stock | Apple Inc. | NR | Technology | Software - Application | Equity | 5500000.00 | 36666.64 | - | - | - |
 
 ---
 
@@ -85,6 +86,6 @@
 
 | Asset Class | Count | Value (USD) | Weight |
 |-------------|-------|-------------|--------|
-| Equity | 37 | 41,000,000.00 | 73% |
+| Equity | 37 | 41,500,000.00 | 73% |
 | Fixed Income | 15 | 15,000,000.00 | 27% |
-| **Total** | **52** | **56,000,000.00** | **100%** |
+| **Total** | **52** | **56,500,000.00** | **100%** |

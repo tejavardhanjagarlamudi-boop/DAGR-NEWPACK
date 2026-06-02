@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
+import { useChatContext } from '../context/ChatContext'
 import { Button } from '../components/ui/button'
 import { Send, Loader2, MessageSquare, Zap, ZapOff } from 'lucide-react'
 import { Card, CardContent, CardFooter } from '../components/ui/card'
@@ -17,12 +18,10 @@ interface PendingChunk {
 }
 
 export default function Chat() {
+  const { isConnected, isConnecting, ws, connect, disconnect } = useChatContext()
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
-  const [isConnected, setIsConnected] = useState(false)
-  const [isConnecting, setIsConnecting] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
-  const wsRef = useRef<WebSocket | null>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const messageIdCounterRef = useRef<number>(0)
   const pendingChunksRef = useRef<Map<string, Map<number, PendingChunk>>>(new Map())
@@ -42,89 +41,46 @@ export default function Chat() {
     scrollToBottom()
   }, [messages])
 
-  const connectWebSocket = () => {
-    if (wsRef.current?.readyState === WebSocket.OPEN) {
-      return
-    }
+  // Setup WebSocket message listeners
+  useEffect(() => {
+    if (!ws) return
 
-    setIsConnecting(true)
-    // TODO: Update this URL when the WebSocket API is ready
-    // For now, using a placeholder that will fail gracefully
-    const wsUrl = import.meta.env.VITE_WS_URL || 'ws://localhost:8090/ws/chat'
-    
-    try {
-      const ws = new WebSocket(wsUrl)
-      
-      ws.onopen = () => {
-        setIsConnected(true)
-        setIsConnecting(false)
-        addSystemMessage('Connected to chat server')
-      }
-
-      ws.onmessage = (event) => {
-        try {
-          const data = JSON.parse(event.data)
-          
-          if (data.type === 'message') {
-            // Only add message if content is not empty
-            if (data.content && data.content.trim()) {
-              addAssistantMessage(data.content)
-            }
-            setIsLoading(false)
-          } else if (data.type === 'complete') {
-            // Stream completed, stop loading and clean up pending chunks
-            setMessages((prev) => {
-              const lastMessage = prev[prev.length - 1]
-              if (lastMessage && lastMessage.role === 'assistant') {
-                pendingChunksRef.current.delete(lastMessage.id)
-                expectedSequenceRef.current.delete(lastMessage.id)
-              }
-              return prev
-            })
-            setIsLoading(false)
-          } else if (data.type === 'error') {
-            addAssistantMessage(`Error: ${data.message}`)
-            setIsLoading(false)
-          } else if (data.type === 'chunk') {
-            // Handle streaming chunks with sequence numbers
-            const sequence = data.sequence ?? 0
-            const content = data.content || ''
-            updateLastAssistantMessage(sequence, content)
+    const handleMessage = (event: MessageEvent) => {
+      try {
+        const data = JSON.parse(event.data)
+        
+        if (data.type === 'message') {
+          if (data.content && data.content.trim()) {
+            addAssistantMessage(data.content)
           }
-        } catch (err) {
-          // If it's not JSON, treat as plain text
-          addAssistantMessage(event.data)
           setIsLoading(false)
+        } else if (data.type === 'complete') {
+          setMessages((prev) => {
+            const lastMessage = prev[prev.length - 1]
+            if (lastMessage && lastMessage.role === 'assistant') {
+              pendingChunksRef.current.delete(lastMessage.id)
+              expectedSequenceRef.current.delete(lastMessage.id)
+            }
+            return prev
+          })
+          setIsLoading(false)
+        } else if (data.type === 'error') {
+          addAssistantMessage(`Error: ${data.message}`)
+          setIsLoading(false)
+        } else if (data.type === 'chunk') {
+          const sequence = data.sequence ?? 0
+          const content = data.content || ''
+          updateLastAssistantMessage(sequence, content)
         }
+      } catch (err) {
+        addAssistantMessage(event.data)
+        setIsLoading(false)
       }
-
-      ws.onerror = (error) => {
-        console.error('WebSocket error:', error)
-        setIsConnecting(false)
-        if (!isConnected) {
-          addSystemMessage('Failed to connect to chat server. The WebSocket API is not yet available.')
-        }
-      }
-
-      ws.onclose = () => {
-        setIsConnected(false)
-        addSystemMessage('Disconnected from chat server')
-      }
-
-      wsRef.current = ws
-    } catch (error) {
-      setIsConnecting(false)
-      addSystemMessage('Failed to connect to chat server. The WebSocket API is not yet available.')
     }
-  }
 
-  const disconnectWebSocket = () => {
-    if (wsRef.current) {
-      wsRef.current.close()
-      wsRef.current = null
-    }
-    setIsConnected(false)
-  }
+    ws.addEventListener('message', handleMessage)
+    return () => ws.removeEventListener('message', handleMessage)
+  }, [ws])
 
   const addSystemMessage = (content: string) => {
     const message: Message = {
@@ -223,13 +179,12 @@ export default function Chat() {
     addUserMessage(userMessage)
     setIsLoading(true)
 
-    if (wsRef.current?.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify({
+    if (ws?.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({
         type: 'message',
         content: userMessage,
       }))
     } else {
-      // If not connected, show a placeholder response
       setTimeout(() => {
         addAssistantMessage(
           'The WebSocket API is not yet available. This is a placeholder response. ' +
@@ -278,7 +233,7 @@ export default function Chat() {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={connectWebSocket}
+                onClick={connect}
                 className="h-8 gap-2 font-medium"
               >
                 <Zap className="size-3.5" />
@@ -289,7 +244,7 @@ export default function Chat() {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={disconnectWebSocket}
+                onClick={disconnect}
                 className="h-8 gap-2 font-medium text-destructive hover:text-destructive"
               >
                 <ZapOff className="size-3.5" />
