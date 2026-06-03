@@ -80,13 +80,19 @@ class ExecutionEngine:
         self.dag.queue_for_execution()
         logger.info("DAG validation successful, queued for execution")
 
-    def execute(self) -> Dict[str, Dict[str, Any]]:
+    async def execute(self) -> Dict[str, Dict[str, Any]]:
         """
-        Execute DAG nodes in topological order.
+        Execute DAG nodes in parallel topological order.
         Assumes DAG is already validated and in PENDING state.
         Transitions: PENDING -> RUNNING -> COMPLETED/FAILED
         """
         from runtime.execution_status import ExecutionStatus
+        import json
+        import os
+        import asyncio
+        import networkx as nx
+        from dataclasses import asdict
+        from pydantic import BaseModel
         
         # Verify DAG is in PENDING state (enforce state machine)
         if self.dag.dag_status != ExecutionStatus.PENDING:
@@ -99,11 +105,35 @@ class ExecutionEngine:
         # Transition to RUNNING
         self.dag.start_execution()
         
-        execution_order = self.dag.get_execution_order()
+        # Load execution cache
+        cache_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "execution_cache.json")
+        cache = {}
+        if os.path.exists(cache_path):
+            try:
+                with open(cache_path, "r", encoding="utf-8") as f:
+                    cache = json.load(f)
+            except Exception as e:
+                logger.warning(f"Failed to load execution cache: {e}")
+                
+        def _get_cache_key(node) -> str:
+            inputs_str = ""
+            if node.inputs:
+                try:
+                    inputs_str = json.dumps(node.inputs, sort_keys=True, default=str)
+                except Exception:
+                    inputs_str = str(node.inputs)
+            return f"{node.blockId}:{inputs_str}"
+            
         start_time = time.time()
         has_failures = False
         
-        for node in execution_order:
+        # Build dependency graph and group into generations (parallel layers)
+        graph = self.dag.create_graph()
+        generations = list(nx.topological_generations(graph))
+        
+        async def execute_node_async(node):
+            nonlocal has_failures
+            
             # Check if this node requires supervisor approval before running (Staged Execution Blueprint)
             if node.inputs and node.inputs.get("requires_approval") == True:
                 # If not approved yet, we pause execution
@@ -112,15 +142,46 @@ class ExecutionEngine:
                     node.execution_status = ExecutionStatus.SKIPPED
                     node.execution_error = "Paused: Pending supervisor approval hook."
                     has_failures = True
-                    continue
+                    return
 
+            cache_key = _get_cache_key(node)
+            
+            # Check cache
+            if cache_key in cache:
+                logger.info(f"[Execution Engine Cache] Hit for node '{node.id}' ({node.name}). Resuming from cache...")
+                cached_data = cache[cache_key]
+                block = self.library.get_block_by_id(node.blockId)
+                if block:
+                    try:
+                        output_schema_class = block.get_block_outputs()
+                        node.outputs_model = output_schema_class.model_validate(cached_data)
+                        node.execution_status = ExecutionStatus.COMPLETED
+                        node.execution_time_ms = 0
+                        return
+                    except Exception as parse_err:
+                        logger.warning(f"Failed to validate cached output for node '{node.id}': {parse_err}")
+            
             node_start_time = time.time()
             try:
                 logger.info(f"Executing node {node.id} ({node.name})")
-                node.execute()
+                await asyncio.to_thread(node.execute)
                 node_execution_time = (time.time() - node_start_time) * 1000  # Convert to ms
                 node.execution_time_ms = int(node_execution_time)
                 logger.info(f"Node {node.id} executed successfully in {node_execution_time:.2f}ms")
+                
+                # Save to cache
+                if node.outputs_model is not None:
+                    if isinstance(node.outputs_model, BaseModel):
+                        cache[cache_key] = node.outputs_model.model_dump()
+                    else:
+                        cache[cache_key] = asdict(node.outputs_model) if hasattr(node.outputs_model, '__dict__') else node.outputs_model
+                    
+                    try:
+                        with open(cache_path, "w", encoding="utf-8") as f:
+                            json.dump(cache, f, indent=2, default=str)
+                    except Exception as cache_err:
+                        logger.warning(f"Failed to write execution cache: {cache_err}")
+                        
             except Exception as e:
                 logger.warning(f"[Runtime Exception Interceptor] Intercepted crash on node '{node.id}': {e}")
                 try:
@@ -141,12 +202,25 @@ class ExecutionEngine:
                         # Clear failed status and re-execute
                         node.execution_status = ExecutionStatus.PENDING
                         logger.info(f"[Live Healing] Re-running repaired node '{node.id}'...")
-                        node.execute()
+                        await asyncio.to_thread(node.execute)
                         
                         node_execution_time = (time.time() - node_start_time) * 1000
                         node.execution_time_ms = int(node_execution_time)
                         logger.info(f"[Self-Healed] Success! Node '{node.id}' completed on retry.")
-                        continue
+                        
+                        # Save to cache
+                        if node.outputs_model is not None:
+                            if isinstance(node.outputs_model, BaseModel):
+                                cache[cache_key] = node.outputs_model.model_dump()
+                            else:
+                                cache[cache_key] = asdict(node.outputs_model) if hasattr(node.outputs_model, '__dict__') else node.outputs_model
+                            
+                            try:
+                                with open(cache_path, "w", encoding="utf-8") as f:
+                                    json.dump(cache, f, indent=2, default=str)
+                            except Exception as cache_err:
+                                logger.warning(f"Failed to write execution cache: {cache_err}")
+                        return
                 except Exception as repair_error:
                     logger.error(f"[Live Healing] Repair attempt failed: {repair_error}")
                 
@@ -154,6 +228,13 @@ class ExecutionEngine:
                 node_execution_time = (time.time() - node_start_time) * 1000
                 node.execution_time_ms = int(node_execution_time)
                 logger.error(f"Node {node.id} failed permanently: {str(e)}")
+
+        # Execute generation by generation (level by level)
+        for gen in generations:
+            # Get node objects for the IDs in this generation
+            nodes_in_gen = [self.dag.nodes[node_id] for node_id in gen if node_id in self.dag.nodes]
+            # Run all nodes in the current generation concurrently
+            await asyncio.gather(*(execute_node_async(node) for node in nodes_in_gen))
         
         total_execution_time = (time.time() - start_time) * 1000
         logger.info(f"DAG execution completed in {total_execution_time:.2f}ms")

@@ -185,11 +185,36 @@ class ParentAgent:
                                 markdown_out += f"- **30-Day Exceptions:** {outputs['exceptions_30d']}\n"
                             if "coverage_ratio" in outputs:
                                 markdown_out += f"- **Coverage Ratio:** {outputs['coverage_ratio']:.2f}\n"
+
+            # Check if this was a partial compilation fallback
+            is_partial = getattr(dag, "is_partial_fallback", False)
+            unresolved = getattr(dag, "unresolved_errors", [])
+            if is_partial:
+                markdown_out += "\n\n> [!WARNING]\n"
+                markdown_out += "> **Partial Compilation Fallback Active:** Some nodes or mappings in your requested workflow could not be fully resolved due to validation errors. We have extracted the largest valid subgraph to keep the core pipeline functional.\n"
+                if unresolved:
+                    markdown_out += ">\n> **Unresolved Errors:**\n"
+                    for err in unresolved:
+                        markdown_out += f"> - {err}\n"
+                
+                # Interactive clarifying question
+                markdown_out += "\n### 🙋 Clarification Required\n"
+                if any("var" in err.lower() or "volatility" in err.lower() for err in unresolved):
+                    markdown_out += "I was able to compile the pricing and returns steps, but I couldn't fully resolve the risk metric inputs. Would you like to calculate historical VaR or parametric VaR for your portfolio?\n"
+                elif any("report" in err.lower() or "pdf" in err.lower() for err in unresolved):
+                    markdown_out += "I compiled the calculation nodes, but the reporting step had a parameter mapping issue. Would you like to display the results as an in-memory summary table or export to a Navy-themed PDF report?\n"
+                else:
+                    markdown_out += "I was able to build and run the main stages of your pipeline, but some parameters could not be stitched automatically. Could you please clarify the specific input variables or block settings you would like to use?\n"
                                 
             return markdown_out
         except Exception as e:
             logger.warning("[ParentAgent] Failed to generate conversational summary via LLM (%s). Using fallback plain text summary.", e)
-            return self._dag_summary_text(dag)
+            
+            # Simple fallback path check as well
+            fallback_text = self._dag_summary_text(dag)
+            if getattr(dag, "is_partial_fallback", False):
+                fallback_text += "\n\nWarning: This is a partial fallback DAG. Unresolved errors: " + ", ".join(getattr(dag, "unresolved_errors", []))
+            return fallback_text
 
     # ── Core pipeline (synchronous — runs in thread) ──────────────────────────
 
@@ -559,7 +584,7 @@ class ParentAgent:
                 execution_results = None
                 try:
                     await asyncio.to_thread(engine.validate_dag)
-                    execution_results = await asyncio.to_thread(engine.execute)
+                    execution_results = await engine.execute()
                 except Exception as exec_err:
                     logger.error(f"[ParentAgent] Live DAG execution failed: {exec_err}", exc_info=True)
                     execution_results = {"error": str(exec_err)}

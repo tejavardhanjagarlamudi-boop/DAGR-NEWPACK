@@ -123,7 +123,7 @@ async def execute_dag(request: DAGExecutionRequest):
             )
         
         try:
-            results = engine.execute()
+            results = await engine.execute()
         except InvalidStateTransitionError as e:
             logger.error(f"Invalid state transition: {str(e)}", exc_info=True)
             raise HTTPException(
@@ -356,7 +356,7 @@ async def execute_predefined_dag(dag_id: str):
             )
         
         try:
-            results = engine.execute()
+            results = await engine.execute()
         except InvalidStateTransitionError as e:
             logger.error(f"Invalid state transition: {str(e)}", exc_info=True)
             raise HTTPException(

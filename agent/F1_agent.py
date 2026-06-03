@@ -185,6 +185,8 @@ class F1:
                     "[F1] DAG corrected and validated successfully in memory on attempt %d.", attempt
                 )
                 # 4. Final Bind: Apply/return the conformed sandbox candidate
+                candidate_dag.is_partial_fallback = False
+                candidate_dag.unresolved_errors = []
                 return candidate_dag, False
             else:
                 # 3. Traceback analysis: feed the new validation exceptions back for correction
@@ -193,16 +195,82 @@ class F1:
                     attempt,
                     ", ".join(errors + [f"Missing: {m}" for m in missing_blocks])
                 )
-                # Set candidate_dag as the next baseline for incremental repair
+                # Set sandbox_dag as the next baseline for incremental repair
                 sandbox_dag = candidate_dag
 
-        # All retries exhausted — use safe fallback template
-        logger.error(
-            "[F1] All %d correction attempts failed in sandbox. Reverting to safe fallback.", MAX_RETRIES
+        # All retries exhausted — extract the largest valid subgraph
+        logger.warning(
+            "[F1] All %d correction attempts failed in sandbox. Extracting largest valid subgraph...", MAX_RETRIES
         )
+        all_unresolved = errors + [f"Missing block: {b}" for b in missing_blocks]
+        partial_dag = self._extract_largest_valid_subgraph(sandbox_dag, all_unresolved)
+        
+        if partial_dag.nodes:
+            logger.info("[F1] Returning partial fallback DAG with %d nodes.", len(partial_dag.nodes))
+            return partial_dag, False
+
+        logger.error("[F1] Recovered subgraph is empty. Reverting to safe template fallback.")
         fallback = self._safe_fallback_dag()
         if fallback:
+            fallback.is_partial_fallback = True
+            fallback.unresolved_errors = ["Original generation completely failed. Defaulted to fallback template."]
             return fallback, False
 
         # Absolute last resort: return the last attempted candidate
+        sandbox_dag.is_partial_fallback = True
+        sandbox_dag.unresolved_errors = all_unresolved
         return sandbox_dag, False
+
+    def _extract_largest_valid_subgraph(self, dag: DAG, original_errors: list[str]) -> DAG:
+        """
+        Extracts the largest valid subgraph by removing nodes with invalid blockIds,
+        orphaned edges, and breaking any cycles.
+        """
+        subgraph = deepcopy(dag)
+        
+        # 1. Identify invalid nodes (blockId not in library and not transition)
+        invalid_node_ids = []
+        for node_id, node in list(subgraph.nodes.items()):
+            if node.blockId != "transition" and node.blockId not in self.library.blocks:
+                invalid_node_ids.append(node_id)
+                
+        # Remove invalid nodes
+        for node_id in invalid_node_ids:
+            if node_id in subgraph.nodes:
+                del subgraph.nodes[node_id]
+                
+        # 2. Clean up edges that reference missing nodes
+        valid_node_ids = set(subgraph.nodes.keys())
+        subgraph.edges = [
+            e for e in subgraph.edges
+            if e.source in valid_node_ids and e.target in valid_node_ids
+        ]
+        
+        # 3. Detect and break cycles to ensure it is a directed acyclic graph (DAG)
+        try:
+            import networkx as nx
+            g = nx.DiGraph()
+            for node_id in subgraph.nodes.keys():
+                g.add_node(node_id)
+            for edge in subgraph.edges:
+                g.add_edge(edge.source, edge.target)
+                
+            while not nx.is_directed_acyclic_graph(g):
+                # Find a cycle and remove one edge from it
+                cycle = nx.find_cycle(g)
+                if cycle:
+                    u, v = cycle[0]
+                    g.remove_edge(u, v)
+                    # Also remove from subgraph edges
+                    subgraph.edges = [
+                        e for e in subgraph.edges
+                        if not (e.source == u and e.target == v)
+                    ]
+                else:
+                    break
+        except Exception as e:
+            logger.warning("[F1] Cycle breaking failed: %s", e)
+            
+        subgraph.is_partial_fallback = True
+        subgraph.unresolved_errors = original_errors
+        return subgraph

@@ -223,3 +223,4 @@ __marimo__/
 
 # Generated D.A.G.R PDF reports and test assets
 *.pdf
+runtime/dag/execution_cache.json
