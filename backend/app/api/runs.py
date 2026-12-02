@@ -49,6 +49,7 @@ from backend.app.schemas.run import (
 from backend.app.services.audit import record_audit_event
 from backend.app.services.qa import answer_question_from_results
 from backend.app.services.reporting.html_report import build_html_report
+from backend.app.services.reporting.narrative import generate_executive_narrative
 from backend.app.services.reporting.pdf_report import build_pdf_report_bytes
 from backend.app.services.reporting.xlsx_report import build_xlsx_report_bytes
 from backend.app.services.storage import load_dataframe_from_path
@@ -508,6 +509,7 @@ def download_run_report(
     )
 
     if format == "pdf":
+        narrative = generate_executive_narrative(dataset_name, res_row.results_json)
         pdf_bytes = build_pdf_report_bytes(
             dataset_name=dataset_name,
             run_id=run.id,
@@ -515,6 +517,7 @@ def download_run_report(
             spec=run.spec_json,
             profile=profile_dict,
             results=res_row.results_json,
+            narrative=narrative,
         )
         return Response(
             content=pdf_bytes,
@@ -535,12 +538,14 @@ def download_run_report(
             headers={"Content-Disposition": f'attachment; filename="analytics_report_{run.id[:8]}.xlsx"'},
         )
 
+    narrative = generate_executive_narrative(dataset_name, res_row.results_json)
     html_content = build_html_report(
         dataset_name=dataset_name,
         run_id=run.id,
         planner_used=run.planner_used,
         spec=run.spec_json,
         results=res_row.results_json,
+        narrative=narrative,
     )
     return HTMLResponse(
         content=html_content,

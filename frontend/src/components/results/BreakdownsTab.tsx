@@ -22,16 +22,19 @@ import { formatNumber } from '@/lib/format'
 interface BreakdownsTabProps {
   runId: string
   results: AnalyticsResultsPayload
+  chartsConfig?: Array<{ [key: string]: unknown }>
 }
 
 const COLORS = ['#2563eb', '#0d9488', '#7c3aed', '#d97706', '#db2777', '#059669']
 
-export function BreakdownsTab({ runId, results }: BreakdownsTabProps) {
+export function BreakdownsTab({ runId, results, chartsConfig }: BreakdownsTabProps) {
   const monthly = results.monthly_series ?? []
   const products = results.product_breakdown ?? []
   const regions = results.region_breakdown ?? []
-  const scatter = results.scatter_points ?? []
-  const corr = results.correlations
+  const scatter = results.scatter_points
+  const scatterPts = scatter?.points ?? []
+  const corr = results.correlation_matrix
+  const charts = (chartsConfig as Array<{ id: string; title: string }> | undefined) ?? results.charts_config ?? []
 
   return (
     <div className="space-y-6">
@@ -149,23 +152,21 @@ export function BreakdownsTab({ runId, results }: BreakdownsTabProps) {
           <CardHeader>
             <CardTitle className="text-base">Feature Relationship &amp; Scatter Diagnostics</CardTitle>
             <CardDescription>
-              {results.scatter_axes
-                ? `${results.scatter_axes.x_label} vs ${results.scatter_axes.y_label}`
-                : 'Numeric metric dispersion'}
+              {scatter ? `${scatter.x_label} vs ${scatter.y_label}` : 'Numeric metric dispersion'}
             </CardDescription>
           </CardHeader>
           <CardContent>
-            {scatter.length === 0 ? (
+            {scatterPts.length === 0 ? (
               <p className="text-sm text-muted-foreground py-8 text-center">No numeric scatter pair detected.</p>
             ) : (
               <div className="h-[260px] w-full min-w-0">
                 <ResponsiveContainer width="100%" height="100%">
                   <ScatterChart>
                     <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
-                    <XAxis type="number" dataKey="x" name={results.scatter_axes?.x_label ?? 'X'} tick={{ fontSize: 11 }} />
-                    <YAxis type="number" dataKey="y" name={results.scatter_axes?.y_label ?? 'Y'} tick={{ fontSize: 11 }} />
+                    <XAxis type="number" dataKey="x" name={scatter?.x_label ?? 'X'} tick={{ fontSize: 11 }} />
+                    <YAxis type="number" dataKey="y" name={scatter?.y_label ?? 'Y'} tick={{ fontSize: 11 }} />
                     <Tooltip formatter={(val) => formatNumber(Number(val), 2)} />
-                    <Scatter data={scatter.slice(0, 120)} fill="#2563eb" name="Observations" />
+                    <Scatter data={scatterPts.slice(0, 150)} fill="#2563eb" name="Observations" />
                   </ScatterChart>
                 </ResponsiveContainer>
               </div>
@@ -194,11 +195,11 @@ export function BreakdownsTab({ runId, results }: BreakdownsTabProps) {
                 </tr>
               </thead>
               <tbody>
-                {corr.columns.map((rowCol) => (
+                {corr.columns.map((rowCol, rIdx) => (
                   <tr key={rowCol} className="border-b last:border-0">
                     <td className="py-2 pr-3 font-medium">{rowCol}</td>
-                    {corr.columns.map((colCol) => {
-                      const v = corr.matrix?.[rowCol]?.[colCol] ?? 0
+                    {corr.columns.map((colCol, cIdx) => {
+                      const v = corr.values?.[rIdx]?.[cIdx] ?? 0
                       const alpha = Math.min(0.45, Math.abs(v) * 0.4)
                       const bg =
                         v >= 0
@@ -223,19 +224,19 @@ export function BreakdownsTab({ runId, results }: BreakdownsTabProps) {
       )}
 
       {/* Server-rendered Static High-Res Charts Preview */}
-      {results.charts_config && results.charts_config.length > 0 && (
+      {charts.length > 0 && (
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Publication-Ready Matplotlib PNG Charts (Embedded in PDF)</CardTitle>
             <CardDescription>High-resolution server-rendered visuals matching downloadable reports</CardDescription>
           </CardHeader>
           <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {results.charts_config.map((ch) => (
-              <div key={ch.id} className="rounded-xl border p-3 space-y-2 bg-muted/20">
-                <p className="text-xs font-semibold">{ch.title}</p>
+            {charts.map((ch) => (
+              <div key={String(ch.id)} className="rounded-xl border p-3 space-y-2 bg-muted/20">
+                <p className="text-xs font-semibold">{String(ch.title ?? ch.id)}</p>
                 <img
-                  src={api.getChartUrl(runId, ch.id)}
-                  alt={ch.title}
+                  src={api.getChartUrl(runId, String(ch.id))}
+                  alt={String(ch.title ?? ch.id)}
                   loading="lazy"
                   className="w-full rounded-lg border bg-white"
                 />

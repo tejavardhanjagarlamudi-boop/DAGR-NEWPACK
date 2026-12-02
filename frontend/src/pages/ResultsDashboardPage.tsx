@@ -320,7 +320,7 @@ export function ResultsDashboardPage() {
         </Tabs.Content>
 
         <Tabs.Content value="breakdowns">
-          <BreakdownsTab runId={runId} results={results} />
+          <BreakdownsTab runId={runId} results={results} chartsConfig={data.charts_config} />
         </Tabs.Content>
 
         <Tabs.Content value="risk-customers">

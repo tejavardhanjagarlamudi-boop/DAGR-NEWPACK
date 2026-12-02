@@ -138,15 +138,14 @@ export interface AnalyticsResultsPayload {
   }>
   product_column?: string
   region_column?: string
-  scatter_points?: Array<{
-    x: number
-    y: number
-    label?: string
-  }>
-  scatter_axes?: { x_label: string; y_label: string }
-  correlations?: {
+  scatter_points?: {
+    x_label: string
+    y_label: string
+    points: Array<{ x: number; y: number }>
+  }
+  correlation_matrix?: {
     columns: string[]
-    matrix: Record<string, Record<string, number>>
+    values: number[][]
   }
   trends?: {
     linear_slope_per_month?: number
@@ -195,10 +194,10 @@ export interface AnalyticsResultsPayload {
   }
   customer_segments?: {
     method?: string
-    customer_count?: number
+    total_customers?: number
     segments?: Array<{
       segment: string
-      customers: number
+      customer_count: number
       customer_share_pct: number
       avg_recency_days: number
       avg_frequency: number
@@ -209,11 +208,15 @@ export interface AnalyticsResultsPayload {
   }
   retention?: {
     total_customers?: number
-    churn_rate_pct?: number | null
-    active_rate_pct?: number | null
-    avg_tenure_months?: number | null
-    repeat_customer_rate_pct?: number | null
-    cohort_retention?: Array<{ cohort: string; count: number; rate_pct: number }>
+    repeat_customers?: number
+    repeat_rate_pct?: number
+    avg_orders_per_customer?: number
+    inactive_over_90d_count?: number
+    cohorts?: Array<{
+      cohort: string
+      size: number
+      retention_pct: Record<string, number>
+    }>
   }
   recommendations?: Array<{
     title: string

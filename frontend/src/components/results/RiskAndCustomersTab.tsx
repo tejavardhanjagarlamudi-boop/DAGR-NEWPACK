@@ -87,8 +87,8 @@ export function RiskAndCustomersTab({ results }: RiskAndCustomersTabProps) {
             </CardTitle>
             <CardDescription>
               {segments?.method
-                ? `Method: ${segments.method} · ${formatNumber(segments.customer_count)} customers`
-                : 'Runs when dataset maps customer_id or segment columns'}
+                ? `Method: ${segments.method} · ${formatNumber(segments.total_customers)} customers`
+                : 'Runs when dataset maps customer_id columns'}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -123,7 +123,7 @@ export function RiskAndCustomersTab({ results }: RiskAndCustomersTabProps) {
                       {segments.segments.map((s) => (
                         <tr key={s.segment} className="border-b last:border-0">
                           <td className="py-1.5 font-medium">{s.segment}</td>
-                          <td className="py-1.5 text-right">{formatNumber(s.customers)}</td>
+                          <td className="py-1.5 text-right">{formatNumber(s.customer_count)}</td>
                           <td className="py-1.5 text-right">{s.revenue_share_pct}%</td>
                           <td className="py-1.5 text-right">{formatNumber(s.avg_monetary, 0)}</td>
                         </tr>
@@ -138,8 +138,8 @@ export function RiskAndCustomersTab({ results }: RiskAndCustomersTabProps) {
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Customer Retention &amp; Churn Analysis</CardTitle>
-            <CardDescription>Observed retention and repeat purchasing metrics</CardDescription>
+            <CardTitle className="text-base">Customer Retention &amp; Cohort Analysis</CardTitle>
+            <CardDescription>Observed repeat purchasing, inactivity &gt;90d, and cohort curves</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             {!retention ? (
@@ -154,42 +154,56 @@ export function RiskAndCustomersTab({ results }: RiskAndCustomersTabProps) {
                     <div className="text-xl font-bold mt-0.5">{formatNumber(retention.total_customers)}</div>
                   </div>
                   <div className="rounded-xl border p-3 bg-muted/20">
-                    <div className="text-xs text-muted-foreground">Churn Rate</div>
-                    <div className="text-xl font-bold mt-0.5">
-                      {retention.churn_rate_pct !== null && retention.churn_rate_pct !== undefined
-                        ? `${retention.churn_rate_pct}%`
-                        : 'N/A'}
-                    </div>
-                  </div>
-                  <div className="rounded-xl border p-3 bg-muted/20">
-                    <div className="text-xs text-muted-foreground">Active Rate</div>
-                    <div className="text-xl font-bold mt-0.5">
-                      {retention.active_rate_pct !== null && retention.active_rate_pct !== undefined
-                        ? `${retention.active_rate_pct}%`
-                        : 'N/A'}
-                    </div>
-                  </div>
-                  <div className="rounded-xl border p-3 bg-muted/20">
                     <div className="text-xs text-muted-foreground">Repeat Customer Rate</div>
                     <div className="text-xl font-bold mt-0.5">
-                      {retention.repeat_customer_rate_pct !== null &&
-                      retention.repeat_customer_rate_pct !== undefined
-                        ? `${retention.repeat_customer_rate_pct}%`
+                      {retention.repeat_rate_pct !== undefined ? `${retention.repeat_rate_pct}%` : 'N/A'}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border p-3 bg-muted/20">
+                    <div className="text-xs text-muted-foreground">Avg Orders / Customer</div>
+                    <div className="text-xl font-bold mt-0.5">
+                      {retention.avg_orders_per_customer !== undefined
+                        ? retention.avg_orders_per_customer
                         : 'N/A'}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border p-3 bg-muted/20">
+                    <div className="text-xs text-muted-foreground">Inactive &gt; 90 Days</div>
+                    <div className="text-xl font-bold mt-0.5">
+                      {formatNumber(retention.inactive_over_90d_count)}
                     </div>
                   </div>
                 </div>
-                {retention.cohort_retention && retention.cohort_retention.length > 0 && (
-                  <div className="h-[180px] w-full min-w-0">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={retention.cohort_retention}>
-                        <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
-                        <XAxis dataKey="cohort" tick={{ fontSize: 10 }} />
-                        <YAxis tick={{ fontSize: 11 }} />
-                        <Tooltip />
-                        <Bar dataKey="rate_pct" fill="#0d9488" name="Retention %" radius={[4, 4, 0, 0]} />
-                      </BarChart>
-                    </ResponsiveContainer>
+                {retention.cohorts && retention.cohorts.length > 0 && (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs">
+                      <thead className="border-b text-muted-foreground">
+                        <tr>
+                          <th className="py-1.5 text-left">Cohort</th>
+                          <th className="py-1.5 text-right">Size</th>
+                          <th className="py-1.5 text-right">M+1</th>
+                          <th className="py-1.5 text-right">M+2</th>
+                          <th className="py-1.5 text-right">M+3</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {retention.cohorts.map((c) => (
+                          <tr key={c.cohort} className="border-b last:border-0">
+                            <td className="py-1.5 font-mono">{c.cohort}</td>
+                            <td className="py-1.5 text-right">{c.size}</td>
+                            <td className="py-1.5 text-right">
+                              {c.retention_pct?.m1 !== undefined ? `${c.retention_pct.m1}%` : '—'}
+                            </td>
+                            <td className="py-1.5 text-right">
+                              {c.retention_pct?.m2 !== undefined ? `${c.retention_pct.m2}%` : '—'}
+                            </td>
+                            <td className="py-1.5 text-right">
+                              {c.retention_pct?.m3 !== undefined ? `${c.retention_pct.m3}%` : '—'}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
                 )}
               </>
