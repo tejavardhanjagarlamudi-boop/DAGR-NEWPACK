@@ -302,16 +302,27 @@ def scan_dataframe(
 
     suggested_mapping, warnings = _suggest_column_mapping(columns_info)
 
-    # Apply user-supplied overrides when valid column names exist in the dataset
-    final_mapping = dict(suggested_mapping)
-    if existing_mapping:
-        for role, col_name in existing_mapping.items():
-            if col_name in columns_info and role in SUPPORTED_ROLES:
-                final_mapping[role] = col_name
+    # Apply explicit user mapping when supplied (honoring unassignments and overrides cleanly)
+    if existing_mapping is not None:
+        final_mapping = {
+            role: col_name
+            for role, col_name in existing_mapping.items()
+            if col_name in columns_info and role in SUPPORTED_ROLES
+        }
         reverse = {col: role for role, col in final_mapping.items()}
         for col_name, info in columns_info.items():
             if col_name in reverse:
                 info["role"] = reverse[col_name]
+            elif info["kind"] == "numeric":
+                info["role"] = "numeric_measure"
+            elif info["kind"] == "categorical":
+                info["role"] = "categorical_dimension"
+            elif info["kind"] == "datetime":
+                info["role"] = "datetime"
+            else:
+                info["role"] = info["kind"]
+    else:
+        final_mapping = dict(suggested_mapping)
 
     # Date range summary
     date_range: Dict[str, Any] = {"start": None, "end": None, "months_covered": 0}

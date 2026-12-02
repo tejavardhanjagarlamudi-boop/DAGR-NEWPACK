@@ -1,18 +1,19 @@
-"""File upload validation, safe disk storage, and tabular dataset loading."""
+"""File upload validation, safe disk storage, and resilient tabular dataset loading."""
 
 from io import BytesIO
 import json
 from pathlib import Path
 import re
-from typing import Tuple
+from typing import Any, List, Tuple
 import uuid
+import warnings
 
-import pandas as pd
 from fastapi import HTTPException, status
+import pandas as pd
 
 from backend.app.core.config import get_settings
 
-ALLOWED_EXTENSIONS = {".csv", ".xlsx", ".json"}
+ALLOWED_EXTENSIONS = {".csv", ".tsv", ".txt", ".xlsx", ".xlsm", ".json", ".jsonl"}
 
 
 def sanitize_filename(filename: str) -> str:
@@ -28,9 +29,89 @@ def detect_extension(filename: str) -> str:
     if ext not in ALLOWED_EXTENSIONS:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Unsupported file type '{ext or 'none'}'. Allowed types: CSV, XLSX, JSON.",
+            detail=f"Unsupported file type '{ext or 'none'}'. Supported types: CSV, TSV, XLSX, XLSM, JSON, JSONL.",
         )
     return ext
+
+
+def _read_delimited(content: bytes, default_sep: str | None = ",") -> pd.DataFrame:
+    """Try common encodings (UTF-8-SIG, UTF-16, Latin-1) and auto-detect delimiters."""
+    last_exc: Exception | None = None
+    for enc in ("utf-8-sig", "utf-16", "latin-1"):
+        try:
+            df = pd.read_csv(BytesIO(content), encoding=enc, sep=default_sep)
+            if len(df.columns) == 1 and default_sep == ",":
+                # Retry auto-sniffing semicolon or tab delimiters commonly exported by Excel
+                try:
+                    sniffed = pd.read_csv(BytesIO(content), encoding=enc, sep=None, engine="python")
+                    if len(sniffed.columns) > 1:
+                        df = sniffed
+                except Exception:
+                    pass
+            return df
+        except UnicodeDecodeError as exc:
+            last_exc = exc
+        except Exception as exc:
+            last_exc = exc
+            if default_sep == ",":
+                try:
+                    return pd.read_csv(BytesIO(content), encoding=enc, sep=None, engine="python")
+                except Exception as exc2:
+                    last_exc = exc2
+    raise ValueError(f"Could not decode delimited text: {last_exc}")
+
+
+def _read_excel_resilient(content: bytes) -> pd.DataFrame:
+    """Load the first non-empty worksheet from an XLSX/XLSM workbook safely."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        xl = pd.ExcelFile(BytesIO(content), engine="openpyxl")
+        for sheet in xl.sheet_names:
+            df = xl.parse(sheet)
+            df = df.dropna(how="all").dropna(axis=1, how="all")
+            if df.empty or len(df.columns) == 0:
+                continue
+            unnamed_ratio = sum(1 for c in df.columns if str(c).startswith("Unnamed:")) / max(len(df.columns), 1)
+            if unnamed_ratio > 0.5 and len(df) > 1:
+                # Promote first sufficiently populated row when sheets include a top banner
+                for ridx in range(min(5, len(df))):
+                    row_vals = df.iloc[ridx]
+                    if int(row_vals.notna().sum()) >= max(2, len(df.columns) // 2):
+                        candidate = df.iloc[ridx + 1 :].copy()
+                        candidate.columns = [
+                            str(v).strip() if pd.notna(v) and str(v).strip() else f"Column_{i + 1}"
+                            for i, v in enumerate(row_vals)
+                        ]
+                        candidate = candidate.dropna(how="all")
+                        if not candidate.empty:
+                            return candidate
+            return df
+    raise ValueError("Workbook contains no non-empty worksheets with tabular rows.")
+
+
+def _read_json_resilient(content: bytes) -> pd.DataFrame:
+    """Parse standard JSON arrays, wrapped records objects, columnar JSON, or JSONL lines."""
+    text = content.decode("utf-8-sig")
+    try:
+        raw: Any = json.loads(text)
+        if isinstance(raw, list):
+            return pd.DataFrame(raw)
+        if isinstance(raw, dict):
+            if "data" in raw and isinstance(raw["data"], list):
+                return pd.DataFrame(raw["data"])
+            if "records" in raw and isinstance(raw["records"], list):
+                return pd.DataFrame(raw["records"])
+            return pd.DataFrame(raw)
+        raise ValueError("JSON root must be an array of records or an object.")
+    except json.JSONDecodeError:
+        lines: List[Any] = []
+        for line in text.splitlines():
+            stripped = line.strip()
+            if stripped:
+                lines.append(json.loads(stripped))
+        if lines and isinstance(lines[0], dict):
+            return pd.DataFrame(lines)
+        raise ValueError("Invalid JSON/JSONL tabular payload.")
 
 
 def load_dataframe_from_bytes(content: bytes, ext: str) -> pd.DataFrame:
@@ -42,25 +123,13 @@ def load_dataframe_from_bytes(content: bytes, ext: str) -> pd.DataFrame:
         )
     try:
         if ext == ".csv":
-            try:
-                df = pd.read_csv(BytesIO(content), encoding="utf-8")
-            except UnicodeDecodeError:
-                df = pd.read_csv(BytesIO(content), encoding="latin-1")
-        elif ext == ".xlsx":
-            df = pd.read_excel(BytesIO(content), engine="openpyxl")
-        elif ext == ".json":
-            raw = json.loads(content.decode("utf-8"))
-            if isinstance(raw, list):
-                df = pd.DataFrame(raw)
-            elif isinstance(raw, dict):
-                if "data" in raw and isinstance(raw["data"], list):
-                    df = pd.DataFrame(raw["data"])
-                elif "records" in raw and isinstance(raw["records"], list):
-                    df = pd.DataFrame(raw["records"])
-                else:
-                    df = pd.DataFrame(raw)
-            else:
-                raise ValueError("JSON root must be an array of records or a columnar object.")
+            df = _read_delimited(content, default_sep=",")
+        elif ext in (".tsv", ".txt"):
+            df = _read_delimited(content, default_sep="\t")
+        elif ext in (".xlsx", ".xlsm"):
+            df = _read_excel_resilient(content)
+        elif ext in (".json", ".jsonl"):
+            df = _read_json_resilient(content)
         else:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -74,6 +143,7 @@ def load_dataframe_from_bytes(content: bytes, ext: str) -> pd.DataFrame:
             detail=f"Failed to parse {ext.lstrip('.').upper()} file: {exc}",
         ) from exc
 
+    df = df.dropna(how="all")
     if df.empty or len(df.columns) == 0:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

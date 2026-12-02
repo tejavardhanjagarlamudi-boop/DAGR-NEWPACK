@@ -120,8 +120,10 @@ export function ResultsDashboardPage() {
           </a>
           {user?.role !== 'viewer' && (
             <Button
+              type="button"
+              variant="brand"
               size="sm"
-              className="gap-1.5 bg-blue-600 hover:bg-blue-700 text-white"
+              className="gap-1.5"
               onClick={() => shareMut.mutate()}
               disabled={shareMut.isPending}
             >
@@ -288,28 +290,28 @@ export function ResultsDashboardPage() {
 
       {/* Tabbed Sub-Views */}
       <Tabs.Root defaultValue="forecast" className="space-y-4">
-        <Tabs.List className="inline-flex flex-wrap rounded-xl border bg-muted/50 p-1 gap-1">
+        <Tabs.List className="inline-flex flex-wrap rounded-xl border bg-muted/60 p-1 gap-1">
           <Tabs.Trigger
             value="forecast"
-            className="rounded-lg px-4 py-2 text-xs sm:text-sm font-medium transition-all data-[state=active]:bg-background data-[state=active]:shadow-sm"
+            className="rounded-lg px-4 py-2 text-xs sm:text-sm font-medium text-muted-foreground hover:text-foreground transition-all data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm"
           >
             Forecast &amp; Models
           </Tabs.Trigger>
           <Tabs.Trigger
             value="breakdowns"
-            className="rounded-lg px-4 py-2 text-xs sm:text-sm font-medium transition-all data-[state=active]:bg-background data-[state=active]:shadow-sm"
+            className="rounded-lg px-4 py-2 text-xs sm:text-sm font-medium text-muted-foreground hover:text-foreground transition-all data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm"
           >
             Breakdowns &amp; Correlations
           </Tabs.Trigger>
           <Tabs.Trigger
             value="risk-customers"
-            className="rounded-lg px-4 py-2 text-xs sm:text-sm font-medium transition-all data-[state=active]:bg-background data-[state=active]:shadow-sm"
+            className="rounded-lg px-4 py-2 text-xs sm:text-sm font-medium text-muted-foreground hover:text-foreground transition-all data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm"
           >
             Risk &amp; Customers
           </Tabs.Trigger>
           <Tabs.Trigger
             value="insights"
-            className="rounded-lg px-4 py-2 text-xs sm:text-sm font-medium transition-all data-[state=active]:bg-background data-[state=active]:shadow-sm"
+            className="rounded-lg px-4 py-2 text-xs sm:text-sm font-medium text-muted-foreground hover:text-foreground transition-all data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm"
           >
             Insights, Q&amp;A &amp; Scenario
           </Tabs.Trigger>

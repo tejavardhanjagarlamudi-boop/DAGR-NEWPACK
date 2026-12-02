@@ -298,8 +298,10 @@ export function WorkflowBuilderPage() {
             Validate Spec
           </Button>
           <Button
+            type="button"
+            variant="brand"
             size="sm"
-            className="gap-1.5 bg-blue-600 hover:bg-blue-700 text-white"
+            className="gap-1.5"
             disabled={isViewer || !datasetId || runMut.isPending || nodes.length === 0}
             onClick={() => runMut.mutate()}
           >

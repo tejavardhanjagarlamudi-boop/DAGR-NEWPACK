@@ -137,6 +137,25 @@ def ensure_dataset_write_access(dataset: Dataset, user: User) -> None:
         )
 
 
+def ensure_dataset_mapping_access(dataset: Dataset, user: User) -> None:
+    """Allow owner, org admin, or org analyst editing shared synthetic sample mappings."""
+    if user.role == "viewer":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Viewers have read-only access.",
+        )
+    if user.role == "admin" and dataset.org_id == user.org_id:
+        return
+    if dataset.owner_id == user.id:
+        return
+    if user.role == "analyst" and dataset.org_id == user.org_id and dataset.is_synthetic:
+        return
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Only the dataset owner or an admin may modify this dataset.",
+    )
+
+
 def ensure_run_read_access(run: WorkflowRun, user: User) -> None:
     """Ensure caller owns the workflow run or is an org admin."""
     if user.role == "admin" and run.org_id == user.org_id:

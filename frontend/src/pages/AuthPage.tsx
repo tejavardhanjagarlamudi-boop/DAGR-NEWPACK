@@ -81,13 +81,13 @@ export function AuthPage() {
               <Tabs.List className="grid grid-cols-2 rounded-lg bg-muted p-1 mb-5">
                 <Tabs.Trigger
                   value="login"
-                  className="rounded-md py-1.5 text-sm font-medium transition-all data-[state=active]:bg-background data-[state=active]:shadow-sm"
+                  className="rounded-md py-1.5 text-sm font-medium text-muted-foreground hover:text-foreground transition-all data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm"
                 >
                   Sign In
                 </Tabs.Trigger>
                 <Tabs.Trigger
                   value="register"
-                  className="rounded-md py-1.5 text-sm font-medium transition-all data-[state=active]:bg-background data-[state=active]:shadow-sm"
+                  className="rounded-md py-1.5 text-sm font-medium text-muted-foreground hover:text-foreground transition-all data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm"
                 >
                   Create Account
                 </Tabs.Trigger>
@@ -136,7 +136,7 @@ export function AuthPage() {
                       />
                     </div>
                   </div>
-                  <Button type="submit" className="w-full" disabled={loading}>
+                  <Button type="submit" variant="brand" className="w-full" disabled={loading}>
                     {loading ? 'Signing in...' : 'Sign In'}
                   </Button>
                 </form>
@@ -197,7 +197,7 @@ export function AuthPage() {
                       />
                     </div>
                   </div>
-                  <Button type="submit" className="w-full" disabled={loading}>
+                  <Button type="submit" variant="brand" className="w-full" disabled={loading}>
                     {loading ? 'Creating account...' : 'Create Account'}
                   </Button>
                 </form>

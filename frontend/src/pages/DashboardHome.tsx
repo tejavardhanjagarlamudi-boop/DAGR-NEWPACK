@@ -54,7 +54,7 @@ export function DashboardHome() {
             </Button>
           </Link>
           <Link to="/workflows">
-            <Button className="gap-2 bg-blue-600 hover:bg-blue-700 text-white">
+            <Button type="button" variant="brand" className="gap-2">
               <Sparkles className="size-4" />
               Plan New Workflow
             </Button>

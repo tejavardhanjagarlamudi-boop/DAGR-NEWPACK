@@ -127,7 +127,7 @@ export function RunMonitorPage() {
         </CardHeader>
         <CardContent>
           <Link to="/workflows">
-            <Button className="bg-blue-600 text-white hover:bg-blue-700">
+            <Button type="button" variant="brand">
               Open Workflow Builder
             </Button>
           </Link>
@@ -212,7 +212,7 @@ export function RunMonitorPage() {
           )}
           {run.status === 'completed' && (
             <Link to={`/runs/${run.id}/results`}>
-              <Button size="sm" className="gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white">
+              <Button type="button" size="sm" className="gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700">
                 View Results Dashboard
                 <ArrowRight className="size-4" />
               </Button>

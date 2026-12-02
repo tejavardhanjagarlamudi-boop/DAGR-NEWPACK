@@ -84,14 +84,26 @@ def test_dataset_upload_preview_mapping_plan_and_formats(api_client, sample_path
     assert len(prev.json()["rows"]) == 10
     assert prev.json()["offset"] == 5
 
-    # Editable column mapping
+    # Editable column mapping (override and explicitly unassign a role)
+    cleared_map = {k: v for k, v in ds["profile"]["column_mapping"].items() if k != "region"}
     upd_map = api_client.put(
         f"/api/datasets/{ds_id}/column-mapping",
         headers=headers,
-        json={"column_mapping": {**ds["profile"]["column_mapping"], "region": "Region"}},
+        json={"column_mapping": cleared_map},
     )
     assert upd_map.status_code == 200
-    assert upd_map.json()["column_mapping"]["region"] == "Region"
+    assert "region" not in upd_map.json()["column_mapping"]
+
+    # Another org analyst can also edit mapping on shared synthetic datasets
+    analyst2, token2 = _register_and_login(api_client, "analyst2@acme.test", "Second Analyst")
+    assert analyst2["role"] == "analyst"
+    upd_map_2 = api_client.put(
+        f"/api/datasets/{ds_id}/column-mapping",
+        headers={"Authorization": f"Bearer {token2}"},
+        json={"column_mapping": {**cleared_map, "region": "Region"}},
+    )
+    assert upd_map_2.status_code == 200
+    assert upd_map_2.json()["column_mapping"]["region"] == "Region"
 
     # Plan workflow via rule-based metadata planner
     plan = api_client.post(
@@ -104,20 +116,40 @@ def test_dataset_upload_preview_mapping_plan_and_formats(api_client, sample_path
     assert plan_data["validation_ok"] is True
     assert "forecast" in plan_data["spec"]["nodes"]
 
-    # 2. XLSX & JSON uploads
+    # 2. XLSX (multi-sheet with empty cover sheet), semicolon CSV, UTF-16 CSV, TSV & JSON uploads
     df_small = pd.DataFrame([
         {"Date": "2024-01-01", "Amount": 100.0, "Category": "A"},
         {"Date": "2024-02-01", "Amount": 120.0, "Category": "B"},
     ])
     xlsx_buf = BytesIO()
-    df_small.to_excel(xlsx_buf, index=False, engine="openpyxl")
+    with pd.ExcelWriter(xlsx_buf, engine="openpyxl") as writer:
+        pd.DataFrame().to_excel(writer, sheet_name="EmptyCover", index=False)
+        df_small.to_excel(writer, sheet_name="DataSheet", index=False)
     up_xlsx = api_client.post(
         "/api/datasets",
         headers=headers,
-        files={"file": ("mini.xlsx", xlsx_buf.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+        files={"file": ("multi_sheet.xlsx", xlsx_buf.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
     )
     assert up_xlsx.status_code == 201
     assert up_xlsx.json()["file_format"] == "xlsx"
+    assert up_xlsx.json()["row_count"] == 2
+
+    semi_csv = "Date;Amount;Category\n2024-01-01;150;Alpha\n2024-02-01;220;Beta\n".encode("utf-16")
+    up_semi = api_client.post(
+        "/api/datasets",
+        headers=headers,
+        files={"file": ("eu_utf16.csv", semi_csv, "text/csv")},
+    )
+    assert up_semi.status_code == 201
+    assert up_semi.json()["column_count"] == 3
+
+    tsv_bytes = "Date\tAmount\tCategory\n2024-01-01\t90\tOne\n".encode("utf-8")
+    up_tsv = api_client.post(
+        "/api/datasets",
+        headers=headers,
+        files={"file": ("data.tsv", tsv_bytes, "text/tab-separated-values")},
+    )
+    assert up_tsv.status_code == 201
 
     up_json = api_client.post(
         "/api/datasets",

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, Save } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, RotateCcw, Save } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -59,19 +59,30 @@ export function DatasetProfilePage() {
   })
 
   const [draftMapping, setDraftMapping] = useState<Record<string, string> | null>(null)
-  const mapping = draftMapping ?? dataset?.profile?.column_mapping ?? {}
+  const [saveFeedback, setSaveFeedback] = useState<{ kind: 'success' | 'error'; message: string } | null>(null)
+
+  const savedMapping = dataset?.profile?.column_mapping ?? {}
+  const mapping = draftMapping ?? savedMapping
+  const hasUnsavedChanges =
+    draftMapping !== null && JSON.stringify(draftMapping) !== JSON.stringify(savedMapping)
 
   const saveMapMut = useMutation({
     mutationFn: () => api.updateColumnMapping(id!, mapping),
-    onSuccess: () => {
+    onSuccess: (updatedProfile) => {
       setDraftMapping(null)
+      qc.setQueryData(['dataset', id], (old: typeof dataset) =>
+        old ? { ...old, quality_score: updatedProfile.quality_score, profile: updatedProfile } : old,
+      )
       qc.invalidateQueries({ queryKey: ['dataset', id] })
+      setSaveFeedback({ kind: 'success', message: 'Column mapping saved and profile metadata refreshed.' })
       addToast({ title: 'Column mapping updated', variant: 'success' })
     },
     onError: (err) => {
+      const msg = err instanceof ApiError ? err.message : 'Unable to save column mapping.'
+      setSaveFeedback({ kind: 'error', message: msg })
       addToast({
         title: 'Failed to save mapping',
-        description: err instanceof ApiError ? err.message : 'Check permissions.',
+        description: msg,
         variant: 'error',
       })
     },
@@ -89,6 +100,14 @@ export function DatasetProfilePage() {
   const duplicateRows = (profileData.duplicates as number | undefined) ?? 0
   const dateRange = (profileData.date_range as { start?: string | null; end?: string | null } | undefined) ?? {}
 
+  // Detect duplicate column selections across distinct roles
+  const colToRoles = new Map<string, string[]>()
+  for (const [role, col] of Object.entries(mapping)) {
+    if (!col) continue
+    colToRoles.set(col, [...(colToRoles.get(col) ?? []), role])
+  }
+  const duplicateBindings = Array.from(colToRoles.entries()).filter(([, roles]) => roles.length > 1)
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -99,7 +118,7 @@ export function DatasetProfilePage() {
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-2xl font-bold tracking-tight">{dataset.name}</h1>
             <Badge variant="outline" className="uppercase">{dataset.file_format}</Badge>
-            <Badge variant={dataset.quality_score >= 85 ? 'default' : 'secondary'}>
+            <Badge variant={dataset.quality_score >= 85 ? 'brand' : 'secondary'}>
               Quality {dataset.quality_score.toFixed(1)} / 100
             </Badge>
           </div>
@@ -110,7 +129,9 @@ export function DatasetProfilePage() {
         </div>
 
         <Button
-          className="gap-2 bg-blue-600 hover:bg-blue-700 text-white shrink-0"
+          type="button"
+          variant="brand"
+          className="gap-2 shrink-0"
           onClick={() => {
             setSelectedDatasetId(dataset.id)
             navigate(`/workflows?dataset=${dataset.id}`)
@@ -144,33 +165,85 @@ export function DatasetProfilePage() {
       <Card>
         <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <CardTitle className="text-lg">Semantic Column Mapping</CardTitle>
+            <div className="flex flex-wrap items-center gap-2">
+              <CardTitle className="text-lg">Semantic Column Mapping</CardTitle>
+              {hasUnsavedChanges && <Badge variant="secondary">Unsaved changes</Badge>}
+            </div>
             <CardDescription>
               Verify or override how detected columns map to business analytics roles before running workflows.
             </CardDescription>
           </div>
           {!isViewer && (
-            <Button
-              size="sm"
-              className="gap-1.5"
-              onClick={() => saveMapMut.mutate()}
-              disabled={saveMapMut.isPending}
-            >
-              <Save className="size-4" />
-              {saveMapMut.isPending ? 'Saving...' : 'Save Mapping'}
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              {hasUnsavedChanges && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="gap-1.5"
+                  onClick={() => {
+                    setDraftMapping(null)
+                    setSaveFeedback(null)
+                  }}
+                >
+                  <RotateCcw className="size-3.5" /> Reset
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="brand"
+                size="sm"
+                className="gap-1.5"
+                onClick={() => saveMapMut.mutate()}
+                disabled={saveMapMut.isPending}
+              >
+                <Save className="size-4" />
+                {saveMapMut.isPending ? 'Saving...' : 'Save Mapping'}
+              </Button>
+            </div>
           )}
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-4">
+          {saveFeedback && (
+            <div
+              role={saveFeedback.kind === 'error' ? 'alert' : 'status'}
+              className={`rounded-xl border px-3.5 py-2.5 flex items-center gap-2 text-xs ${
+                saveFeedback.kind === 'error'
+                  ? 'border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300'
+                  : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+              }`}
+            >
+              {saveFeedback.kind === 'error' ? (
+                <AlertTriangle className="size-4 shrink-0" />
+              ) : (
+                <CheckCircle2 className="size-4 shrink-0" />
+              )}
+              <span>{saveFeedback.message}</span>
+            </div>
+          )}
+
+          {duplicateBindings.length > 0 && (
+            <div
+              role="status"
+              className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 flex items-center gap-2 text-xs text-amber-800 dark:text-amber-200"
+            >
+              <AlertTriangle className="size-4 shrink-0" />
+              <span>
+                Note: Multiple roles share the same column (
+                {duplicateBindings.map(([col, roles]) => `${col}: ${roles.join(', ')}`).join('; ')}).
+              </span>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {SEMANTIC_ROLES.map((role) => (
-              <div key={role.key} className="rounded-xl border p-3.5 space-y-2 bg-muted/20">
+              <div key={role.key} className="rounded-xl border p-3.5 space-y-2 bg-muted/25">
                 <div className="flex items-center justify-between gap-2">
-                  <label htmlFor={`map-${role.key}`} className="text-xs font-semibold">
+                  <label htmlFor={`map-${role.key}`} className="text-xs font-semibold text-foreground">
                     {role.label}
                   </label>
                   {mapping[role.key] && (
-                    <CheckCircle2 className="size-3.5 text-emerald-600 shrink-0" />
+                    <CheckCircle2 aria-label="Mapped" className="size-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   )}
                 </div>
                 <select
@@ -179,6 +252,7 @@ export function DatasetProfilePage() {
                   value={mapping[role.key] ?? ''}
                   onChange={(e) => {
                     const val = e.target.value
+                    setSaveFeedback(null)
                     setDraftMapping((prev) => {
                       const next = { ...(prev ?? mapping) }
                       if (!val) {
@@ -189,7 +263,7 @@ export function DatasetProfilePage() {
                       return next
                     })
                   }}
-                  className="w-full rounded-lg border bg-background px-2.5 py-1.5 text-xs"
+                  className="w-full rounded-lg border bg-background text-foreground px-2.5 py-1.5 text-xs"
                 >
                   <option value="">(Unassigned)</option>
                   {columnNames.map((c) => (
@@ -217,12 +291,12 @@ export function DatasetProfilePage() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b text-left text-xs uppercase tracking-wider text-muted-foreground">
-                <th className="py-2.5 pr-4">Column</th>
-                <th className="py-2.5 pr-4">Detected Kind</th>
-                <th className="py-2.5 pr-4">Semantic Role</th>
-                <th className="py-2.5 pr-4">Missing %</th>
-                <th className="py-2.5 pr-4">Distinct</th>
-                <th className="py-2.5">Summary Stats / Top Values</th>
+                <th scope="col" className="py-2.5 pr-4">Column</th>
+                <th scope="col" className="py-2.5 pr-4">Detected Kind</th>
+                <th scope="col" className="py-2.5 pr-4">Semantic Role</th>
+                <th scope="col" className="py-2.5 pr-4">Missing %</th>
+                <th scope="col" className="py-2.5 pr-4">Distinct</th>
+                <th scope="col" className="py-2.5">Summary Stats / Top Values</th>
               </tr>
             </thead>
             <tbody>
@@ -234,7 +308,7 @@ export function DatasetProfilePage() {
                   </td>
                   <td className="py-3 pr-4">
                     {stats.role ? (
-                      <Badge className="text-xs bg-blue-600 text-white">{stats.role}</Badge>
+                      <Badge variant="brand" className="text-xs">{stats.role}</Badge>
                     ) : (
                       <span className="text-xs text-muted-foreground">—</span>
                     )}

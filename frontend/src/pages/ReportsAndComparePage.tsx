@@ -126,7 +126,7 @@ export function ReportsAndComparePage() {
                     </Button>
                   )}
                   <Link to={`/runs/${run.id}/results`}>
-                    <Button size="sm" className="gap-1.5 bg-blue-600 hover:bg-blue-700 text-white">
+                    <Button type="button" variant="brand" size="sm" className="gap-1.5">
                       Dashboard <ArrowRight className="size-3.5" />
                     </Button>
                   </Link>

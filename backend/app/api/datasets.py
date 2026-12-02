@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from backend.app.ai.planner import plan_workflow
 from backend.app.api.deps import (
     enforce_ai_rate_limit,
+    ensure_dataset_mapping_access,
     ensure_dataset_read_access,
     ensure_dataset_write_access,
     get_current_user,
@@ -242,7 +243,7 @@ def update_column_mapping(
 ) -> DatasetProfileOut:
     """Update user-editable column-role mapping and re-scan profile metadata."""
     ds = _get_dataset_or_404(db, dataset_id)
-    ensure_dataset_write_access(ds, current_user)
+    ensure_dataset_mapping_access(ds, current_user)
 
     df = load_dataframe_from_path(ds.storage_path, ds.file_format)
     profile, mapping, quality_score, warnings = scan_dataframe(
@@ -358,7 +359,7 @@ def delete_dataset(
 ) -> None:
     """Delete an uploaded dataset and its stored file."""
     ds = _get_dataset_or_404(db, dataset_id)
-    ensure_dataset_write_access(ds, current_user)
+    ensure_dataset_mapping_access(ds, current_user)
 
     storage_path = Path(ds.storage_path)
     ds_name = ds.original_filename
