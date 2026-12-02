@@ -79,9 +79,9 @@ describe('Analytics UI Components', () => {
     })
     vi.spyOn(api, 'simulateScenario').mockResolvedValue({
       inputs: { revenue_change_pct: 10, expense_change_pct: -5 },
-      baseline: { revenue: 100000, cost: 60000, profit: 40000, profit_margin_pct: 40, forecast_total: 50000 },
-      projected: { revenue: 110000, cost: 57000, profit: 53000, profit_margin_pct: 48.2, forecast_total: 55000 },
-      deltas: { revenue_delta: 10000, cost_delta: -3000, profit_delta: 13000, forecast_delta: 5000 },
+      baseline: { revenue: 100000, cost: 60000, profit: 40000, margin_pct: 40, forecast_total: 50000 },
+      projected: { revenue: 110000, cost: 57000, profit: 53000, margin_pct: 48.2, forecast_total: 55000 },
+      deltas: { revenue_delta: 10000, cost_delta: -3000, profit_delta: 13000, margin_delta_pts: 8.2, forecast_delta: 5000 },
       forecast_series: [],
       formula_note: 'Exact arithmetic formula applied.',
     })

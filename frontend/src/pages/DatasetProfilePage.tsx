@@ -10,15 +10,19 @@ import { api, ApiError } from '@/lib/api'
 import { formatNumber } from '@/lib/format'
 import { useAppStore } from '@/store/useAppStore'
 
-interface ColumnMeta {
-  name: string
-  dtype: string
+interface ColumnStatsMeta {
   kind: string
-  semantic_role: string | null
-  missing_count: number
+  dtype: string
+  role?: string | null
+  missing: number
   missing_pct: number
-  distinct_count: number
-  summary: Record<string, unknown>
+  unique: number
+  min?: number | null
+  median?: number | null
+  max?: number | null
+  min_date?: string | null
+  max_date?: string | null
+  top_values?: Array<{ value: string; count: number }>
 }
 
 interface WarningMeta {
@@ -28,15 +32,17 @@ interface WarningMeta {
 }
 
 const SEMANTIC_ROLES = [
-  { key: 'date', label: 'Date / Period', desc: 'Used for time-series aggregation & rolling-origin forecasting' },
+  { key: 'date', label: 'Date / Period', desc: 'Time-series aggregation & rolling-origin forecasting' },
   { key: 'revenue', label: 'Revenue / Sales / Income', desc: 'Primary business KPI target series' },
-  { key: 'cost', label: 'Cost / Expense / COGS', desc: 'Used for profit & margin calculations' },
-  { key: 'quantity', label: 'Quantity / Units', desc: 'Used for volume & scatter diagnostics' },
+  { key: 'cost', label: 'Cost / Expense / COGS', desc: 'Profit, expense breakdown & scenarios' },
+  { key: 'profit', label: 'Profit (Optional)', desc: 'Direct profit override if not Revenue - Cost' },
+  { key: 'quantity', label: 'Quantity / Units', desc: 'Volume totals & scatter relationship charts' },
+  { key: 'price', label: 'Unit Price', desc: 'Pricing & average order metrics' },
   { key: 'product', label: 'Product / Category', desc: 'Top-contributor categorical dimension' },
-  { key: 'region', label: 'Region / Market / Dept', desc: 'Geographical or organizational slice dimension' },
-  { key: 'customer_id', label: 'Customer ID', desc: 'Enables RFM customer segmentation' },
-  { key: 'segment', label: 'Segment / Plan', desc: 'Optional cohort grouping' },
-  { key: 'churn', label: 'Churn / Status', desc: 'Enables retention & churn rate metrics' },
+  { key: 'region', label: 'Region / Market', desc: 'Regional donut & segment share analysis' },
+  { key: 'department', label: 'Department / Segment', desc: 'Secondary categorical slice dimension' },
+  { key: 'customer_id', label: 'Customer ID', desc: 'Enables RFM segmentation & cohort retention' },
+  { key: 'order_id', label: 'Order ID', desc: 'Distinct order count metrics' },
 ]
 
 export function DatasetProfilePage() {
@@ -76,11 +82,12 @@ export function DatasetProfilePage() {
   }
 
   const profileData = (dataset.profile?.profile ?? {}) as Record<string, unknown>
-  const columns = (profileData.columns as ColumnMeta[] | undefined) ?? []
+  const columnsRecord = (profileData.columns as Record<string, ColumnStatsMeta> | undefined) ?? {}
+  const columnEntries = Object.entries(columnsRecord)
+  const columnNames = columnEntries.map(([colName]) => colName)
   const warnings = (dataset.profile?.warnings as WarningMeta[] | undefined) ?? []
-  const duplicateRows = (profileData.duplicate_rows as number | undefined) ?? 0
+  const duplicateRows = (profileData.duplicates as number | undefined) ?? 0
   const dateRange = (profileData.date_range as { start?: string | null; end?: string | null } | undefined) ?? {}
-  const columnNames = columns.map((c) => c.name)
 
   return (
     <div className="space-y-6">
@@ -219,28 +226,28 @@ export function DatasetProfilePage() {
               </tr>
             </thead>
             <tbody>
-              {columns.map((col) => (
-                <tr key={col.name} className="border-b last:border-0 hover:bg-muted/30">
-                  <td className="py-3 pr-4 font-medium">{col.name}</td>
+              {columnEntries.map(([colName, stats]) => (
+                <tr key={colName} className="border-b last:border-0 hover:bg-muted/30">
+                  <td className="py-3 pr-4 font-medium">{colName}</td>
                   <td className="py-3 pr-4">
-                    <Badge variant="outline" className="text-xs">{col.kind}</Badge>
+                    <Badge variant="outline" className="text-xs">{stats.kind}</Badge>
                   </td>
                   <td className="py-3 pr-4">
-                    {col.semantic_role ? (
-                      <Badge className="text-xs bg-blue-600 text-white">{col.semantic_role}</Badge>
+                    {stats.role ? (
+                      <Badge className="text-xs bg-blue-600 text-white">{stats.role}</Badge>
                     ) : (
                       <span className="text-xs text-muted-foreground">—</span>
                     )}
                   </td>
-                  <td className="py-3 pr-4 font-mono text-xs">{col.missing_pct.toFixed(1)}%</td>
-                  <td className="py-3 pr-4 font-mono text-xs">{formatNumber(col.distinct_count)}</td>
+                  <td className="py-3 pr-4 font-mono text-xs">{stats.missing_pct.toFixed(1)}%</td>
+                  <td className="py-3 pr-4 font-mono text-xs">{formatNumber(stats.unique)}</td>
                   <td className="py-3 text-xs text-muted-foreground">
-                    {col.kind === 'numeric' && col.summary?.min !== undefined
-                      ? `min ${formatNumber(col.summary.min, 1)} · median ${formatNumber(col.summary.median, 1)} · max ${formatNumber(col.summary.max, 1)}`
-                      : col.kind === 'datetime' && col.summary?.min
-                        ? `${String(col.summary.min).slice(0, 10)} → ${String(col.summary.max).slice(0, 10)}`
-                        : Array.isArray(col.summary?.top_categories)
-                          ? (col.summary.top_categories as Array<{ value: string; count: number }>)
+                    {stats.kind === 'numeric' && stats.min !== undefined && stats.min !== null
+                      ? `min ${formatNumber(stats.min, 1)} · median ${formatNumber(stats.median, 1)} · max ${formatNumber(stats.max, 1)}`
+                      : stats.kind === 'datetime' && stats.min_date
+                        ? `${stats.min_date} → ${stats.max_date ?? 'N/A'}`
+                        : Array.isArray(stats.top_values) && stats.top_values.length > 0
+                          ? stats.top_values
                               .slice(0, 3)
                               .map((tc) => `${tc.value} (${tc.count})`)
                               .join(', ')

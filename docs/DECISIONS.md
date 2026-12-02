@@ -25,3 +25,11 @@ This file records design defaults and trade-offs made during the conversion from
 ## 6. Frontend Visualization & Workflow UI
 - **Decision:** Use **Recharts** for interactive business charts (actual vs. forecast line with shaded interval, brush/zoom, breakdown bar, donut, cumulative area, scatter, correlation matrix) and **React Flow (`@xyflow/react`)** for interactive workflow node/edge editing, paired with TanStack Query + Zustand + Tailwind CSS v4 + shadcn/Radix components.
 - **Rationale:** Recharts integrates idiomatically with React 19 + TypeScript strict mode and responsive Tailwind containers.
+
+## 7. Narrative Verification & Server-Side Exports
+- **Decision:** Keep numeric KPIs, rolling-origin forecast selection, scenario simulations (`simulate_scenario`), and natural-language Q&A strictly deterministic or verified via `verify_llm_narrative_numbers()` against `RunResult` JSON before display.
+- **Rationale:** Prevents fabricated financial figures even when an external LLM provider is enabled. Server-side ReportLab PDF, OpenPyXL multi-sheet XLSX, and standalone HTML reports share the exact same `RunResult` payload and Matplotlib visuals as the web UI.
+
+## 8. Playwright Local Chrome Channel
+- **Decision:** Configure Playwright (`frontend/playwright.config.ts`) to use the local installed Chrome channel in non-CI Windows environments (falling back to standard Chromium in CI).
+- **Rationale:** Enables immediate headless/headed browser E2E verification without external binary downloads while remaining standard in GitHub Actions Linux runners.

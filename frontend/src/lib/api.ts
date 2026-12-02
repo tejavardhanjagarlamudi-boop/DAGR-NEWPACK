@@ -237,26 +237,27 @@ export interface ScenarioResult {
     revenue: number
     cost: number
     profit: number
-    profit_margin_pct: number
+    margin_pct: number
     forecast_total: number
   }
   projected: {
     revenue: number
     cost: number
     profit: number
-    profit_margin_pct: number
+    margin_pct: number
     forecast_total: number
   }
   deltas: {
     revenue_delta: number
     cost_delta: number
     profit_delta: number
+    margin_delta_pts: number
     forecast_delta: number
   }
   forecast_series: Array<{
     month: string
     baseline_forecast: number
-    projected_forecast: number
+    scenario_forecast: number
   }>
   formula_note: string
 }

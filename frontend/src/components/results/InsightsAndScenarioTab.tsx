@@ -242,9 +242,11 @@ export function InsightsAndScenarioTab({ runId, results }: InsightsAndScenarioTa
                   </div>
                   <div className="rounded-lg border p-2.5">
                     <div className="text-muted-foreground">Projected Margin</div>
-                    <div className="font-bold text-sm mt-0.5">{scenario.projected.profit_margin_pct.toFixed(1)}%</div>
+                    <div className="font-bold text-sm mt-0.5">
+                      {(scenario.projected?.margin_pct ?? 0).toFixed(1)}%
+                    </div>
                     <div className="text-[11px] text-muted-foreground">
-                      Base: {scenario.baseline.profit_margin_pct.toFixed(1)}%
+                      Base: {(scenario.baseline?.margin_pct ?? 0).toFixed(1)}%
                     </div>
                   </div>
                 </div>
@@ -259,7 +261,7 @@ export function InsightsAndScenarioTab({ runId, results }: InsightsAndScenarioTa
                         <Tooltip formatter={(val) => formatNumber(Number(val), 0)} />
                         <Legend />
                         <Bar dataKey="baseline_forecast" fill="#94a3b8" name="Baseline Forecast" />
-                        <Bar dataKey="projected_forecast" fill="#2563eb" name="Scenario Forecast" />
+                        <Bar dataKey="scenario_forecast" fill="#2563eb" name="Scenario Forecast" />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
