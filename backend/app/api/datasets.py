@@ -1,5 +1,6 @@
 """Dataset upload, listing, preview, profiling, column mapping, and workflow planning routes."""
 
+import logging
 import math
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -36,6 +37,7 @@ from backend.app.services.storage import load_dataframe_from_path, validate_and_
 from backend.app.workflows.validator import validate_spec
 
 router = APIRouter(prefix="/datasets", tags=["datasets"])
+logger = logging.getLogger(__name__)
 
 
 def _to_dataset_out(ds: Dataset) -> DatasetOut:
@@ -76,9 +78,13 @@ async def upload_dataset(
     """Upload a CSV/XLSX/JSON dataset, scan columns & quality, and persist dataset + profile."""
     content = await file.read()
     dataset_id = str(uuid.uuid4())
-    safe_name, fmt, storage_path, df = validate_and_store_upload(
-        file.filename or "dataset.csv", content, dataset_id=dataset_id
-    )
+    try:
+        safe_name, fmt, storage_path, df = validate_and_store_upload(
+            file.filename or "dataset.csv", content, dataset_id=dataset_id
+        )
+    except HTTPException as exc:
+        logger.warning("Dataset upload rejected (%s): %s", file.filename, exc.detail)
+        raise
 
     profile, mapping, quality_score, warnings = scan_dataframe(df, safe_name)
 

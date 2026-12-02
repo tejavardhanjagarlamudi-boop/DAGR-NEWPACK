@@ -5,7 +5,7 @@ from typing import Callable, Optional
 from fastapi import Depends, HTTPException, Query, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 import jwt
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from backend.app.core.config import get_settings
 from backend.app.core.rate_limit import SlidingWindowRateLimiter, build_rate_limit_key
@@ -157,11 +157,17 @@ def ensure_dataset_mapping_access(dataset: Dataset, user: User) -> None:
 
 
 def ensure_run_read_access(run: WorkflowRun, user: User) -> None:
-    """Ensure caller owns the workflow run or is an org admin."""
+    """Ensure caller owns the run, is an org admin, or is reading a shared synthetic sample run."""
     if user.role == "admin" and run.org_id == user.org_id:
         return
-    if run.owner_id != user.id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Access denied to workflow run.",
-        )
+    if run.owner_id == user.id:
+        return
+    sess = object_session(run)
+    if sess is not None and run.org_id == user.org_id and user.role in ("analyst", "viewer"):
+        ds = sess.query(Dataset).filter(Dataset.id == run.dataset_id).first()
+        if ds is not None and ds.is_synthetic:
+            return
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Access denied to workflow run.",
+    )

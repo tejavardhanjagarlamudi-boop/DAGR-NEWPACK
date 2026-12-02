@@ -159,10 +159,16 @@ def list_runs(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> List[WorkflowRunOut]:
-    """List workflow runs visible to the caller."""
-    query = db.query(WorkflowRun).filter(WorkflowRun.org_id == current_user.org_id)
+    """List workflow runs visible to the caller (owned runs plus org synthetic samples)."""
+    query = (
+        db.query(WorkflowRun)
+        .join(Dataset, Dataset.id == WorkflowRun.dataset_id)
+        .filter(WorkflowRun.org_id == current_user.org_id)
+    )
     if current_user.role != "admin":
-        query = query.filter(WorkflowRun.owner_id == current_user.id)
+        query = query.filter(
+            (WorkflowRun.owner_id == current_user.id) | (Dataset.is_synthetic.is_(True))
+        )
     runs = query.order_by(WorkflowRun.created_at.desc()).limit(100).all()
     return [_to_run_out(r, r.events) for r in runs]
 
@@ -191,7 +197,11 @@ def cancel_run(
     run = db.query(WorkflowRun).filter(WorkflowRun.id == run_id).first()
     if not run:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Run not found.")
-    ensure_run_read_access(run, current_user)
+    if current_user.role != "admin" and run.owner_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the run owner or an admin may cancel a run.",
+        )
 
     get_worker_manager().cancel_run(run.id)
     if run.status == "queued":

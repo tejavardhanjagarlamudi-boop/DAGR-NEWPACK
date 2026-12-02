@@ -149,3 +149,77 @@ def test_full_run_sse_filters_qa_scenario_reports_and_share(api_client, sample_p
     assert public_view.status_code == 200
     assert public_view.json()["run_id"] == run_id
     assert public_view.json()["results"]["kpis"]["total_revenue"] == total_rev
+
+
+def test_synthetic_sample_runs_visible_to_org_analysts_while_private_runs_isolated(api_client, sample_paths):
+    from backend.app.db.session import get_session_factory
+    from backend.app.models.dataset import Dataset
+
+    admin_ds_id, spec, admin_token = _setup_admin_and_sales_dataset(api_client, sample_paths)
+    admin_headers = {"Authorization": f"Bearer {admin_token}"}
+
+    # Upload a second dataset that remains private (is_synthetic=False)
+    priv_up = api_client.post(
+        "/api/datasets",
+        headers=admin_headers,
+        files={"file": ("Private_Sales.csv", sample_paths["sales"].read_bytes(), "text/csv")},
+    )
+    assert priv_up.status_code == 201
+    priv_ds_id = priv_up.json()["id"]
+    priv_spec = api_client.post(f"/api/datasets/{priv_ds_id}/plan", headers=admin_headers, json={}).json()["spec"]
+
+    # Mark first dataset as shared synthetic org sample
+    with get_session_factory()() as db:
+        ds = db.get(Dataset, admin_ds_id)
+        assert ds is not None
+        ds.is_synthetic = True
+        db.commit()
+
+    syn_start = api_client.post(
+        "/api/runs",
+        headers=admin_headers,
+        json={"dataset_id": admin_ds_id, "spec": spec, "horizon": 3, "planner_used": "rule_based"},
+    )
+    assert syn_start.status_code == 201
+    syn_run_id = syn_start.json()["id"]
+
+    priv_start = api_client.post(
+        "/api/runs",
+        headers=admin_headers,
+        json={"dataset_id": priv_ds_id, "spec": priv_spec, "horizon": 3, "planner_used": "rule_based"},
+    )
+    assert priv_start.status_code == 201
+    priv_run_id = priv_start.json()["id"]
+
+    assert _wait_for_run(api_client, syn_run_id, admin_headers)["status"] == "completed"
+    assert _wait_for_run(api_client, priv_run_id, admin_headers)["status"] == "completed"
+
+    # Register non-admin org peer analyst
+    reg = api_client.post(
+        "/api/auth/register",
+        json={"email": "peer@acme.test", "full_name": "Peer Analyst", "password": "StrongPass123!"},
+    )
+    assert reg.status_code == 201
+    assert reg.json()["role"] == "analyst"
+    peer_token = api_client.post(
+        "/api/auth/login",
+        json={"email": "peer@acme.test", "password": "StrongPass123!"},
+    ).json()["access_token"]
+    peer_headers = {"Authorization": f"Bearer {peer_token}"}
+
+    # List returns shared synthetic run, but isolates private run
+    listed = api_client.get("/api/runs", headers=peer_headers)
+    assert listed.status_code == 200
+    listed_ids = {r["id"] for r in listed.json()}
+    assert syn_run_id in listed_ids
+    assert priv_run_id not in listed_ids
+
+    # Non-owner peer can read shared synthetic run results and export PDF
+    assert api_client.get(f"/api/runs/{syn_run_id}", headers=peer_headers).status_code == 200
+    assert api_client.get(f"/api/runs/{syn_run_id}/results", headers=peer_headers).status_code == 200
+    assert api_client.get(f"/api/runs/{syn_run_id}/report?format=pdf&token={peer_token}").status_code == 200
+
+    # Non-owner peer cannot cancel admin's shared synthetic run, and cannot access private run
+    assert api_client.post(f"/api/runs/{syn_run_id}/cancel", headers=peer_headers).status_code == 403
+    assert api_client.get(f"/api/runs/{priv_run_id}", headers=peer_headers).status_code == 403
+    assert api_client.get(f"/api/runs/{priv_run_id}/results", headers=peer_headers).status_code == 403

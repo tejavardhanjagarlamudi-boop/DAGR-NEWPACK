@@ -34,11 +34,16 @@ interface AppState {
 function applyThemeClass(theme: ThemeMode) {
   if (typeof document === 'undefined') return
   const root = document.documentElement
+  const styleEl = document.createElement('style')
+  styleEl.textContent = '*, *::before, *::after { transition: none !important; }'
+  document.head.appendChild(styleEl)
   if (theme === 'dark') {
     root.classList.add('dark')
   } else {
     root.classList.remove('dark')
   }
+  void root.offsetHeight
+  styleEl.remove()
 }
 
 export const useAppStore = create<AppState>()(

@@ -248,13 +248,13 @@ export function DatasetsPage() {
                   ? 'Scanning schema & profiling columns...'
                   : dragActive
                     ? 'Release to upload dataset...'
-                    : 'Drag & drop a CSV, Excel (XLSX), TSV, or JSON file anywhere on this box, or browse below'}
+                    : 'Drag & drop a CSV, Excel (XLSX/XLS), TSV, or JSON file anywhere on this box, or browse below'}
             </p>
             <div className="mt-4">
               <label className="inline-block">
                 <input
                   type="file"
-                  accept=".csv,.tsv,.txt,.xlsx,.xlsm,.json,.jsonl"
+                  accept=".csv,.tsv,.txt,.xlsx,.xlsm,.xls,.json,.jsonl"
                   className="sr-only"
                   disabled={isViewer || uploadMut.isPending}
                   onChange={(e) => {

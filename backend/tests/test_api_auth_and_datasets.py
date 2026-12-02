@@ -2,6 +2,7 @@
 
 from io import BytesIO
 import json
+import zipfile
 
 import pandas as pd
 
@@ -164,3 +165,171 @@ def test_dataset_upload_preview_mapping_plan_and_formats(api_client, sample_path
     assert deleted.status_code == 204
     missing = api_client.get(f"/api/datasets/{up_json.json()['id']}", headers=headers)
     assert missing.status_code == 404
+
+
+def _build_broken_dimension_xlsx() -> bytes:
+    """Create a minimal OOXML .xlsx archive whose worksheet declares dimension A1:A1 despite 3 rows."""
+    buf = BytesIO()
+    content_types = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/>'
+        '<Override PartName="/xl/workbook.xml" '
+        'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+        '<Override PartName="/xl/worksheets/sheet1.xml" '
+        'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+        '</Types>'
+    )
+    rels = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" '
+        'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" '
+        'Target="xl/workbook.xml"/>'
+        '</Relationships>'
+    )
+    workbook = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+        '<sheets><sheet name="Sales" sheetId="1" r:id="rId1"/></sheets>'
+        '</workbook>'
+    )
+    wb_rels = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" '
+        'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" '
+        'Target="worksheets/sheet1.xml"/>'
+        '</Relationships>'
+    )
+    sheet1 = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        '<dimension ref="A1:A1"/>'
+        '<sheetData>'
+        '<row r="1">'
+        '<c r="A1" t="inlineStr"><is><t>Date</t></is></c>'
+        '<c r="B1" t="inlineStr"><is><t>Revenue</t></is></c>'
+        '<c r="C1" t="inlineStr"><is><t>Region</t></is></c>'
+        '</row>'
+        '<row r="2">'
+        '<c r="A2" t="inlineStr"><is><t>2024-01-01</t></is></c>'
+        '<c r="B2"><v>100</v></c>'
+        '<c r="C2" t="inlineStr"><is><t>North</t></is></c>'
+        '</row>'
+        '<row r="3">'
+        '<c r="A3" t="inlineStr"><is><t>2024-02-01</t></is></c>'
+        '<c r="B3"><v>250</v></c>'
+        '<c r="C3" t="inlineStr"><is><t>South</t></is></c>'
+        '</row>'
+        '</sheetData>'
+        '</worksheet>'
+    )
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("[Content_Types].xml", content_types)
+        zf.writestr("_rels/.rels", rels)
+        zf.writestr("xl/workbook.xml", workbook)
+        zf.writestr("xl/_rels/workbook.xml.rels", wb_rels)
+        zf.writestr("xl/worksheets/sheet1.xml", sheet1)
+    return buf.getvalue()
+
+
+def test_resilient_upload_formats_ooxml_html_xls_banners_json_variants(api_client):
+    from backend.app.services.storage import _read_ooxml_zip_direct
+
+    _, token = _register_and_login(api_client, "parser@acme.test", "Format Parser")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # 1. OOXML .xlsx with broken <dimension ref="A1:A1"/> and inlineStr cells
+    broken_xlsx = _build_broken_dimension_xlsx()
+    direct_df = _read_ooxml_zip_direct(broken_xlsx)
+    assert list(direct_df.columns) == ["Date", "Revenue", "Region"]
+    assert len(direct_df) == 2
+
+    up_broken = api_client.post(
+        "/api/datasets",
+        headers=headers,
+        files={
+            "file": (
+                "broken_dim.xlsx",
+                broken_xlsx,
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+        },
+    )
+    assert up_broken.status_code == 201, up_broken.text
+    assert up_broken.json()["row_count"] == 2
+    assert up_broken.json()["column_count"] == 3
+
+    # 2. HTML table disguised as .xls (common ERP export)
+    html_xls = (
+        "<html><body><table>"
+        "<tr><th>Date</th><th>Revenue</th></tr>"
+        "<tr><td>2024-01-01</td><td>500</td></tr>"
+        "<tr><td>2024-02-01</td><td>750</td></tr>"
+        "</table></body></html>"
+    ).encode("utf-8")
+    up_html_xls = api_client.post(
+        "/api/datasets",
+        headers=headers,
+        files={"file": ("erp_export.xls", html_xls, "application/vnd.ms-excel")},
+    )
+    assert up_html_xls.status_code == 201, up_html_xls.text
+    assert up_html_xls.json()["file_format"] == "xls"
+    assert up_html_xls.json()["row_count"] == 2
+    assert up_html_xls.json()["column_count"] == 2
+
+    # 3. Banner header + pipe-delimited CSV
+    banner_pipe = (
+        "ACME Quarterly Report\n"
+        "Generated: 2026-01-01\n\n"
+        "Date|Amount|Region\n"
+        "2024-01-01|100|North\n"
+        "2024-02-01|200|South\n"
+    ).encode("utf-8")
+    up_banner = api_client.post(
+        "/api/datasets",
+        headers=headers,
+        files={"file": ("banner_pipe.csv", banner_pipe, "text/csv")},
+    )
+    assert up_banner.status_code == 201, up_banner.text
+    assert up_banner.json()["row_count"] == 2
+    assert up_banner.json()["column_count"] == 3
+
+    # 4. Wrapped JSON dict {"items": [...]}, single-object JSON dict, and .jsonl
+    wrapped_json = json.dumps({
+        "items": [
+            {"Date": "2024-01-01", "Amount": 100},
+            {"Date": "2024-02-01", "Amount": 200},
+        ]
+    }).encode("utf-8")
+    up_wrapped = api_client.post(
+        "/api/datasets",
+        headers=headers,
+        files={"file": ("wrapped.json", wrapped_json, "application/json")},
+    )
+    assert up_wrapped.status_code == 201, up_wrapped.text
+    assert up_wrapped.json()["row_count"] == 2
+
+    single_json = json.dumps({"Date": "2024-03-01", "Amount": 300}).encode("utf-8")
+    up_single = api_client.post(
+        "/api/datasets",
+        headers=headers,
+        files={"file": ("single.json", single_json, "application/json")},
+    )
+    assert up_single.status_code == 201, up_single.text
+    assert up_single.json()["row_count"] == 1
+
+    jsonl_bytes = (
+        '{"Date": "2024-01-01", "Amount": 10}\n'
+        '{"Date": "2024-02-01", "Amount": 20}\n'
+    ).encode("utf-8")
+    up_jsonl = api_client.post(
+        "/api/datasets",
+        headers=headers,
+        files={"file": ("events.jsonl", jsonl_bytes, "application/x-ndjson")},
+    )
+    assert up_jsonl.status_code == 201, up_jsonl.text
+    assert up_jsonl.json()["row_count"] == 2
