@@ -35,12 +35,30 @@ def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("LLM_PROVIDER", "rule_based")
     monkeypatch.setenv("JWT_SECRET_KEY", "test-secret-key-for-pytest-suite-32bytes")
 
+    from fastapi.testclient import TestClient
+
+    from backend.app.api import deps as deps_mod
     from backend.app.core.config import get_settings
     from backend.app.db.session import init_db, reset_engine
+    from backend.app.main import create_app
 
     get_settings.cache_clear()
+    deps_mod._ai_rate_limiter = None
     settings = get_settings()
     reset_engine(settings.DATABASE_URL)
     init_db()
     yield tmp_path
+    deps_mod._ai_rate_limiter = None
     get_settings.cache_clear()
+
+
+@pytest.fixture()
+def api_client(isolated_env):
+    """Return a FastAPI TestClient wired to the isolated temporary DB and storage."""
+    from fastapi.testclient import TestClient
+
+    from backend.app.main import create_app
+
+    app = create_app()
+    with TestClient(app) as client:
+        yield client

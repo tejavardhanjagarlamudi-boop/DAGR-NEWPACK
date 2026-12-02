@@ -1,0 +1,134 @@
+"""API integration tests for auth, admin settings, dataset upload, profiling, and planning."""
+
+from io import BytesIO
+import json
+
+import pandas as pd
+
+
+def _register_and_login(api_client, email: str, full_name: str, password: str = "StrongPass123!") -> tuple[dict, str]:
+    reg = api_client.post(
+        "/api/auth/register",
+        json={"email": email, "full_name": full_name, "password": password},
+    )
+    assert reg.status_code == 201, reg.text
+    login = api_client.post("/api/auth/login", json={"email": email, "password": password})
+    assert login.status_code == 200, login.text
+    tokens = login.json()
+    return reg.json(), tokens["access_token"]
+
+
+def test_health_and_auth_lifecycle(api_client):
+    health = api_client.get("/api/health")
+    assert health.status_code == 200
+    assert health.json()["status"] == "healthy"
+
+    admin_user, admin_token = _register_and_login(api_client, "admin@acme.test", "Admin User")
+    assert admin_user["role"] == "admin"
+
+    analyst_user, analyst_token = _register_and_login(api_client, "analyst@acme.test", "Analyst User")
+    assert analyst_user["role"] == "analyst"
+
+    me = api_client.get("/api/me", headers={"Authorization": f"Bearer {analyst_token}"})
+    assert me.status_code == 200
+    assert me.json()["email"] == "analyst@acme.test"
+
+    login_res = api_client.post("/api/auth/login", json={"email": "analyst@acme.test", "password": "StrongPass123!"})
+    refresh = api_client.post("/api/auth/refresh", json={"refresh_token": login_res.json()["refresh_token"]})
+    assert refresh.status_code == 200
+    assert "access_token" in refresh.json()
+
+    bad = api_client.post("/api/auth/login", json={"email": "analyst@acme.test", "password": "wrong-password"})
+    assert bad.status_code == 401
+
+    logs = api_client.get("/api/admin/audit-logs", headers={"Authorization": f"Bearer {admin_token}"})
+    assert logs.status_code == 200
+    actions = {entry["action"] for entry in logs.json()}
+    assert {"auth.register", "auth.login"}.issubset(actions)
+
+    cfg_upd = api_client.put(
+        "/api/admin/settings",
+        json={"default_forecast_horizon": 9},
+        headers={"Authorization": f"Bearer {admin_token}"},
+    )
+    assert cfg_upd.status_code == 200
+    assert cfg_upd.json()["default_forecast_horizon"] == 9
+
+
+def test_dataset_upload_preview_mapping_plan_and_formats(api_client, sample_paths):
+    _, token = _register_and_login(api_client, "owner@acme.test", "Dataset Owner")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # 1. CSV upload (Company_Sales.csv)
+    sales_bytes = sample_paths["sales"].read_bytes()
+    up = api_client.post(
+        "/api/datasets",
+        headers=headers,
+        files={"file": ("Company_Sales.csv", sales_bytes, "text/csv")},
+        data={"name": "Company Sales 2023-2025", "is_synthetic": "true"},
+    )
+    assert up.status_code == 201, up.text
+    ds = up.json()
+    ds_id = ds["id"]
+    assert ds["row_count"] > 0
+    assert ds["quality_score"] > 0
+    assert ds["profile"]["column_mapping"]["revenue"] == "Revenue"
+
+    # Search listing & paginated preview
+    listed = api_client.get("/api/datasets?search=Sales", headers=headers)
+    assert listed.status_code == 200
+    assert any(item["id"] == ds_id for item in listed.json())
+
+    prev = api_client.get(f"/api/datasets/{ds_id}/preview?offset=5&limit=10", headers=headers)
+    assert prev.status_code == 200
+    assert len(prev.json()["rows"]) == 10
+    assert prev.json()["offset"] == 5
+
+    # Editable column mapping
+    upd_map = api_client.put(
+        f"/api/datasets/{ds_id}/column-mapping",
+        headers=headers,
+        json={"column_mapping": {**ds["profile"]["column_mapping"], "region": "Region"}},
+    )
+    assert upd_map.status_code == 200
+    assert upd_map.json()["column_mapping"]["region"] == "Region"
+
+    # Plan workflow via rule-based metadata planner
+    plan = api_client.post(
+        f"/api/datasets/{ds_id}/plan",
+        headers=headers,
+        json={"nl_prompt": "Show monthly sales trend, profit, anomaly risk, and 6-month forecast"},
+    )
+    assert plan.status_code == 200, plan.text
+    plan_data = plan.json()
+    assert plan_data["validation_ok"] is True
+    assert "forecast" in plan_data["spec"]["nodes"]
+
+    # 2. XLSX & JSON uploads
+    df_small = pd.DataFrame([
+        {"Date": "2024-01-01", "Amount": 100.0, "Category": "A"},
+        {"Date": "2024-02-01", "Amount": 120.0, "Category": "B"},
+    ])
+    xlsx_buf = BytesIO()
+    df_small.to_excel(xlsx_buf, index=False, engine="openpyxl")
+    up_xlsx = api_client.post(
+        "/api/datasets",
+        headers=headers,
+        files={"file": ("mini.xlsx", xlsx_buf.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+    )
+    assert up_xlsx.status_code == 201
+    assert up_xlsx.json()["file_format"] == "xlsx"
+
+    up_json = api_client.post(
+        "/api/datasets",
+        headers=headers,
+        files={"file": ("mini.json", json.dumps(df_small.to_dict(orient="records")).encode("utf-8"), "application/json")},
+    )
+    assert up_json.status_code == 201
+    assert up_json.json()["file_format"] == "json"
+
+    # Delete uploaded JSON dataset cleanly
+    deleted = api_client.delete(f"/api/datasets/{up_json.json()['id']}", headers=headers)
+    assert deleted.status_code == 204
+    missing = api_client.get(f"/api/datasets/{up_json.json()['id']}", headers=headers)
+    assert missing.status_code == 404
