@@ -13,16 +13,9 @@ export default defineConfig({
   },
   server: {
     proxy: {
-      // Proxy all REST API calls to the FastAPI backend
+      // Proxy all REST and SSE /api calls directly to FastAPI
       '/api': {
         target: 'http://localhost:8090',
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/api/, ''),
-      },
-      // Proxy WebSocket connections to the FastAPI backend
-      '/ws': {
-        target: 'ws://localhost:8090',
-        ws: true,
         changeOrigin: true,
       },
     },

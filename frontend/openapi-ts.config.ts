@@ -2,7 +2,7 @@
 import { defineConfig } from '@hey-api/openapi-ts';
 
 export default defineConfig({
-  input: 'http://localhost:8090/openapi.json', // sign up at app.heyapi.dev
+  input: '../backend/openapi.json',
   output: 'src/client',
   outputFormat: 'ts',
 });

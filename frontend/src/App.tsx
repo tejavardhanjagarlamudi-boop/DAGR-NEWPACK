@@ -1,30 +1,142 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom'
-import { ChatProvider } from './context/ChatContext'
-import Layout from './components/Layout'
-import DAGsList from './pages/DAGsList'
-import DAGDetail from './pages/DAGDetail'
-import BlocksList from './pages/BlocksList'
-import BlockDetail from './pages/BlockDetail'
-import Chat from './pages/Chat'
-import './App.css'
+import { type ReactNode, useEffect } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { ErrorBoundary } from '@/components/ErrorBoundary'
+import { Layout } from '@/components/Layout'
+import { Toaster } from '@/components/Toaster'
+import { AuthPage } from '@/pages/AuthPage'
+import { DashboardHome } from '@/pages/DashboardHome'
+import { DatasetProfilePage } from '@/pages/DatasetProfilePage'
+import { DatasetsPage } from '@/pages/DatasetsPage'
+import { ReportsAndComparePage } from '@/pages/ReportsAndComparePage'
+import { ResultsDashboardPage } from '@/pages/ResultsDashboardPage'
+import { RunMonitorPage } from '@/pages/RunMonitorPage'
+import { SettingsAdminPage } from '@/pages/SettingsAdminPage'
+import { SharedSnapshotPage } from '@/pages/SharedSnapshotPage'
+import { WorkflowBuilderPage } from '@/pages/WorkflowBuilderPage'
+import { useAppStore } from '@/store/useAppStore'
 
-function App() {
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: 1,
+      staleTime: 10_000,
+    },
+  },
+})
+
+function ProtectedShell({ children }: { children: ReactNode }) {
+  const accessToken = useAppStore((s) => s.accessToken)
+  if (!accessToken) {
+    return <Navigate to="/auth" replace />
+  }
   return (
-    <ChatProvider>
-      <BrowserRouter>
-        <Layout>
-          <Routes>
-            <Route path="/" element={<DAGsList />} />
-            <Route path="/dags" element={<DAGsList />} />
-            <Route path="/dags/:dagId" element={<DAGDetail />} />
-            <Route path="/blocks" element={<BlocksList />} />
-            <Route path="/blocks/:packName/:blockId" element={<BlockDetail />} />
-            <Route path="/chat" element={<Chat />} />
-          </Routes>
-        </Layout>
-      </BrowserRouter>
-    </ChatProvider>
+    <Layout>
+      <ErrorBoundary>{children}</ErrorBoundary>
+    </Layout>
   )
 }
 
-export default App
+export function AppRoutes() {
+  const theme = useAppStore((s) => s.theme)
+
+  useEffect(() => {
+    const root = document.documentElement
+    if (theme === 'dark') {
+      root.classList.add('dark')
+    } else {
+      root.classList.remove('dark')
+    }
+  }, [theme])
+
+  return (
+    <Routes>
+      <Route path="/auth" element={<AuthPage />} />
+      <Route path="/shared/:token" element={<SharedSnapshotPage />} />
+      <Route
+        path="/"
+        element={
+          <ProtectedShell>
+            <DashboardHome />
+          </ProtectedShell>
+        }
+      />
+      <Route
+        path="/datasets"
+        element={
+          <ProtectedShell>
+            <DatasetsPage />
+          </ProtectedShell>
+        }
+      />
+      <Route
+        path="/datasets/:id"
+        element={
+          <ProtectedShell>
+            <DatasetProfilePage />
+          </ProtectedShell>
+        }
+      />
+      <Route
+        path="/workflows"
+        element={
+          <ProtectedShell>
+            <WorkflowBuilderPage />
+          </ProtectedShell>
+        }
+      />
+      <Route
+        path="/runs"
+        element={
+          <ProtectedShell>
+            <RunMonitorPage />
+          </ProtectedShell>
+        }
+      />
+      <Route
+        path="/runs/:id"
+        element={
+          <ProtectedShell>
+            <RunMonitorPage />
+          </ProtectedShell>
+        }
+      />
+      <Route
+        path="/runs/:id/results"
+        element={
+          <ProtectedShell>
+            <ResultsDashboardPage />
+          </ProtectedShell>
+        }
+      />
+      <Route
+        path="/reports"
+        element={
+          <ProtectedShell>
+            <ReportsAndComparePage />
+          </ProtectedShell>
+        }
+      />
+      <Route
+        path="/settings"
+        element={
+          <ProtectedShell>
+            <SettingsAdminPage />
+          </ProtectedShell>
+        }
+      />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  )
+}
+
+export default function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <BrowserRouter>
+        <AppRoutes />
+        <Toaster />
+      </BrowserRouter>
+    </QueryClientProvider>
+  )
+}
