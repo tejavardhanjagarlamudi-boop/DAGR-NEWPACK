@@ -1,2 +1,0 @@
-# Stress testing blocks
-

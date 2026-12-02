@@ -1,2 +1,0 @@
-# Exposure and concentration blocks
-
