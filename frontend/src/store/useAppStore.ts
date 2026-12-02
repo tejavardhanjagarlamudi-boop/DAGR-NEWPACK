@@ -92,7 +92,7 @@ export const useAppStore = create<AppState>()(
         set((state) => ({ toasts: state.toasts.filter((t) => t.id !== id) })),
     }),
     {
-      name: 'aetheris-bi-storage',
+      name: 'dagr-storage',
       partialize: (state) => ({
         accessToken: state.accessToken,
         refreshToken: state.refreshToken,

@@ -51,7 +51,7 @@ def build_html_report(
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>Analytics Report - {escape(dataset_name)}</title>
+<title>D.A.G.R Analytics Report - {escape(dataset_name)}</title>
 <style>
   body {{ font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif; margin: 32px auto; max-width: 960px; color: #0f172a; background: #f8fafc; line-height: 1.5; }}
   .card {{ background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; margin-bottom: 20px; }}
@@ -66,7 +66,7 @@ def build_html_report(
 </head>
 <body>
   <div class="card">
-    <h1>AI-Powered Business Analytics Report</h1>
+    <h1>D.A.G.R — Business Analytics Report</h1>
     <p class="meta">Dataset: <strong>{escape(dataset_name)}</strong> | Run ID: <code>{escape(run_id)}</code> | Planner: <code>{escape(planner_used)}</code> | Nodes: {escape(', '.join(spec.get('nodes', [])))}</p>
   </div>
   {narrative_html}

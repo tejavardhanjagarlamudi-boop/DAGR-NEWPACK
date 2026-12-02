@@ -1,4 +1,4 @@
-# AI-Powered Intelligent Business Analytics & Predictive Workflow Automation Platform
+# D.A.G.R — Intelligent Business Analytics & Predictive Workflow Automation Platform
 
 A production-oriented business analytics, predictive forecasting, and LangGraph workflow automation SaaS platform transformed from the legacy `dagr-packs` prototype. Upload any `CSV`, `XLSX`, or `JSON` dataset, profile column semantics and data quality, generate and visually customize validated LangGraph pipelines, monitor live node execution over Server-Sent Events (SSE), explore interactive Recharts dashboards, ask grounded questions, run deterministic what-if scenarios, and export executive `PDF`, `Excel (.xlsx)`, and `HTML` reports.
 
@@ -89,9 +89,9 @@ Running `python scripts/seed.py` creates three demo accounts (synthetic datasets
 
 | Role | Email | Password | Permissions |
 |---|---|---|---|
-| `admin` | `admin@aetheris.ai` | `DemoAdmin123!` | Full access, runtime LLM/horizon config, user roles, audit logs |
-| `analyst` | `analyst@aetheris.ai` | `DemoAnalyst123!` | Upload datasets, edit column maps, plan & execute runs, export reports |
-| `viewer` | `viewer@aetheris.ai` | `DemoViewer123!` | Read-only access to shared synthetic datasets, results dashboards, and exports |
+| `admin` | `admin@dagr.ai` | `DemoAdmin123!` | Full access, runtime LLM/horizon config, user roles, audit logs |
+| `analyst` | `analyst@dagr.ai` | `DemoAnalyst123!` | Upload datasets, edit column maps, plan & execute runs, export reports |
+| `viewer` | `viewer@dagr.ai` | `DemoViewer123!` | Read-only access to shared synthetic datasets, results dashboards, and exports |
 
 Three generated synthetic business datasets are included in [`data/samples/`](data/samples/):
 1. `Company_Sales.csv` — Multi-region multi-product retail sales with seasonality

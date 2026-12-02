@@ -27,7 +27,7 @@ def create_app() -> FastAPI:
     application = FastAPI(
         title=settings.APP_NAME,
         version="1.0.0",
-        description="AI-Powered Intelligent Business Analytics and Predictive Workflow Automation Platform",
+        description="D.A.G.R — AI-Powered Intelligent Business Analytics and Predictive Workflow Automation Platform",
         lifespan=lifespan,
     )
 

@@ -138,7 +138,7 @@ function buildMinimalBrokenDimXlsx(): number[] {
 test('drag-and-drop CSV/XLSX/XLS, column mapping edit+save, reports & compare, and button contrast in light & dark mode', async ({
   page,
 }) => {
-  const email = `uifix_${Date.now()}@aetheris.ai`
+  const email = `uifix_${Date.now()}@dagr.ai`
   await page.goto('/auth')
   await page.getByRole('tab', { name: 'Create Account' }).click()
   await page.getByLabel(/Full Name/i).fill('UI Fix Analyst')

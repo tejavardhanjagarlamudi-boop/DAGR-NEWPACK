@@ -20,7 +20,7 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    APP_NAME: str = "AI Business Analytics Platform"
+    APP_NAME: str = "D.A.G.R — Intelligent Business Analytics Platform"
     APP_ENV: str = "development"
     PORT: int = 8090
     LOG_LEVEL: str = "INFO"

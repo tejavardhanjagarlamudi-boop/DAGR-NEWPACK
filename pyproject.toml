@@ -1,7 +1,7 @@
 [project]
-name = "ai-business-analytics-platform"
+name = "dagr-analytics-platform"
 version = "1.0.0"
-description = "AI-Powered Intelligent Business Analytics and Predictive Workflow Automation Platform"
+description = "D.A.G.R — AI-Powered Intelligent Business Analytics and Predictive Workflow Automation Platform"
 authors = [
     { name = "Pavuluri Jai Sai Pavan" }
 ]

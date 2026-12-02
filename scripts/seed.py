@@ -22,9 +22,9 @@ from backend.app.workflows.engine import execute_workflow
 from scripts.generate_sample_data import generate_all
 
 DEMO_USERS = [
-    ("admin@aetheris.ai", "Aarav Mehta (Admin)", "DemoAdmin123!", "admin"),
-    ("analyst@aetheris.ai", "Priya Nair (Analyst)", "DemoAnalyst123!", "analyst"),
-    ("viewer@aetheris.ai", "Rohan Kapoor (Viewer)", "DemoViewer123!", "viewer"),
+    ("admin@dagr.ai", "Aarav Mehta (Admin)", "DemoAdmin123!", "admin"),
+    ("analyst@dagr.ai", "Priya Nair (Analyst)", "DemoAnalyst123!", "analyst"),
+    ("viewer@dagr.ai", "Rohan Kapoor (Viewer)", "DemoViewer123!", "viewer"),
 ]
 
 SAMPLE_SPECS = [
@@ -64,7 +64,7 @@ def seed_database() -> None:
                 db.refresh(user)
             user_map[email] = user
 
-        owner = user_map["admin@aetheris.ai"]
+        owner = user_map["admin@dagr.ai"]
 
         for filename, ds_name, desc in SAMPLE_SPECS:
             existing_ds = (

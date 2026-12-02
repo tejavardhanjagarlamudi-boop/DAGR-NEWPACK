@@ -4,7 +4,7 @@ import { fileURLToPath } from 'url'
 test('golden path: register -> upload -> plan -> run -> results -> Q&A -> PDF report', async ({
   page,
 }) => {
-  const email = `e2e_${Date.now()}@aetheris.ai`
+  const email = `e2e_${Date.now()}@dagr.ai`
   await page.goto('/auth')
 
   // Switch to Create Account tab & register

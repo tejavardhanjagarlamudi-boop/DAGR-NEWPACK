@@ -50,7 +50,7 @@ export function Layout({ children }: LayoutProps) {
           <div className="size-8 rounded-lg bg-blue-600 text-white flex items-center justify-center">
             <BarChart3 className="size-4" />
           </div>
-          <span>Aetheris BI</span>
+          <span>D.A.G.R</span>
         </Link>
         <div className="flex items-center gap-2">
           <Button variant="ghost" size="icon" aria-label="Toggle theme" onClick={toggleTheme}>
@@ -79,7 +79,7 @@ export function Layout({ children }: LayoutProps) {
               <BarChart3 className="size-5" />
             </div>
             <div>
-              <div className="font-bold tracking-tight text-base leading-none">Aetheris BI</div>
+              <div className="font-bold tracking-tight text-base leading-none">D.A.G.R</div>
               <div className="text-[11px] text-muted-foreground mt-0.5">LangGraph Analytics</div>
             </div>
           </Link>

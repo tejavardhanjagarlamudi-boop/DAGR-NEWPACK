@@ -63,7 +63,7 @@ export function AuthPage() {
           <div className="mx-auto size-12 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-md">
             <BarChart3 className="size-6" />
           </div>
-          <h1 className="text-2xl font-bold tracking-tight">Aetheris BI Platform</h1>
+          <h1 className="text-2xl font-bold tracking-tight">D.A.G.R Platform</h1>
           <p className="text-sm text-muted-foreground">
             Intelligent Business Analytics &amp; LangGraph Predictive Workflows
           </p>

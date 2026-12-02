@@ -81,7 +81,7 @@ def build_pdf_report_bytes(
 
     story: List[Any] = []
     ts = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-    story.append(Paragraph("AI-Powered Business Analytics & Predictive Report", title_style))
+    story.append(Paragraph("D.A.G.R — Business Analytics & Predictive Report", title_style))
     story.append(Paragraph(f"Dataset: <b>{dataset_name}</b> | Run ID: {run_id} | Planner: {planner_used} | Generated: {ts}", sub_style))
     story.append(Table([[""]], colWidths=[520], rowHeights=[2], style=TableStyle([("BACKGROUND", (0, 0), (-1, -1), accent)])))
     story.append(Spacer(1, 10))
